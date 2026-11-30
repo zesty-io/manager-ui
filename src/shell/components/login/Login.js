@@ -95,10 +95,9 @@ export default connect((state) => {
         return;
       }
 
-      // Once one SSO login has succeeded, SSOButtonGroup reports every later
-      // message (errors included) through onSuccess, so only a successful
-      // message that carries a token signs the user in. Anything else is a
-      // failed sign-in.
+      // Only a successful message that carries a token signs the user in.
+      // SSOButtonGroup (>= 0.16.4) sends only status "200" here; the status
+      // check is defensive. Anything else is a failed sign-in.
       if (message?.status !== "200") {
         handleSSOError(message?.error_message);
         return;
