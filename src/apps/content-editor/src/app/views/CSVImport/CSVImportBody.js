@@ -20,7 +20,6 @@ import { notify } from "shell/store/notifications";
 import { fetchFields } from "shell/store/fields";
 
 import { Box } from "@mui/material";
-import { theme } from "@zesty-io/material";
 
 const insetShadow = ({ palette }) => {
   const shade = (opacity) => alpha(palette.text.primary, opacity);
@@ -480,10 +479,14 @@ class CSVImportBody extends Component {
           )}
         </div>
         <Box
-          sx={{ height: this.state.height, width: "100%", overflowY: "scroll" }}
+          sx={{
+            height: this.state.height,
+            width: "100%",
+            overflowY: "scroll",
+            "& > [role=list]": { bgcolor: "common.white" },
+          }}
         >
           <List
-            style={{ backgroundColor: theme.palette.common.white }}
             rowCount={recordsWithColumns.length}
             rowProps={{
               data: {
