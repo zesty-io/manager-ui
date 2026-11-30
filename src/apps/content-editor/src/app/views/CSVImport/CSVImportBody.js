@@ -403,7 +403,7 @@ class CSVImportBody extends Component {
                 alignItems: "center",
                 bgcolor: "grey.700",
                 border: "none",
-                borderRadius: "4px",
+                borderRadius: 1,
                 boxShadow: insetShadow,
                 color: "common.white",
                 cursor: "pointer",
