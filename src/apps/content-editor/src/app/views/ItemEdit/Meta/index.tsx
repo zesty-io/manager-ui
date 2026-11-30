@@ -36,6 +36,7 @@ import { Error } from "../../../components/Editor/Field/FieldShell";
 import { fetchGlobalItem } from "../../../../../../../shell/store/content";
 import {
   ContentItem,
+  ContentModel,
   ContentModelField,
   Data,
   Web,
@@ -135,9 +136,17 @@ export const Meta = forwardRef(
       modelZUID: string;
       itemZUID: string;
     }>();
-    const { data: model, isFetching } = useGetContentModelQuery(modelZUID, {
-      skip: !modelZUID,
-    });
+    const { currentData: rtkModel, isFetching } = useGetContentModelQuery(
+      modelZUID,
+      {
+        skip: !modelZUID,
+      }
+    );
+    // The create form can render before this query resolves (#4504)
+    const legacyModel = useSelector(
+      (state: AppState) => state.models[modelZUID] as ContentModel | undefined
+    );
+    const model = rtkModel ?? legacyModel;
     const { data: fields } = useGetContentModelFieldsQuery({ modelZUID });
     const { data: instanceSettings, isFetching: instanceSettingsFetching } =
       useGetInstanceSettingsQuery();
@@ -452,7 +461,7 @@ export const Meta = forwardRef(
     useRegisterRef("meta-title", handleMetaTitle, item);
     useRegisterRef("meta-description", handleMetaDescription, item);
 
-    if (isFetching) return null;
+    if (isFetching && !model) return null;
 
     if (isCreateItemPage && flowType === null && model?.type !== "block") {
       return (
