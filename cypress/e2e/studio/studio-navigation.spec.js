@@ -7,6 +7,8 @@ describe("Studio Navigation", () => {
   let block = null;
   let variants = [];
   let emptyModel = null;
+  let singlePage = null;
+  let singlePageItem = null;
 
   const pathOf = (item) => `/${item.web.pathPart}/`;
   const optionsInOrder = (prefix) =>
@@ -23,12 +25,8 @@ describe("Studio Navigation", () => {
     cy.getBySelector(`StudioTemplateOption-${model.ZUID}`).click();
   };
 
-  // The fixtures' sorts run against fixture order (2, 0, 1 and 1, 0), so the
-  // first item has to come from sorting. The API will not hold them: item
-  // creation ignores `meta.sort`, and sorts set through the nav reorder
-  // endpoint right after seeding were back in creation order minutes later.
-  // So each item list response carries the fixture's sorts, reversed out of
-  // sort order; what Studio owns is sorting whatever the API returns.
+  // Item creation ignores `meta.sort`, so each item list response carries the
+  // fixture's sorts, returned in reverse order with nulls first.
   const stubFixtureSorts = (model, items) => {
     const sortByZUID = Object.fromEntries(
       items.map((item) => [item.meta.ZUID, item.fixtureSort])
@@ -47,10 +45,17 @@ describe("Studio Navigation", () => {
             ...item,
             meta: {
               ...item.meta,
-              sort: sortByZUID[item.meta.ZUID] ?? item.meta.sort,
+              sort:
+                item.meta.ZUID in sortByZUID
+                  ? sortByZUID[item.meta.ZUID]
+                  : item.meta.sort,
             },
           }))
-          .sort((a, b) => b.meta.sort - a.meta.sort);
+          .sort((a, b) => {
+            if (a.meta.sort === null) return -1;
+            if (b.meta.sort === null) return 1;
+            return b.meta.sort - a.meta.sort;
+          });
       });
     });
   };
@@ -80,6 +85,16 @@ describe("Studio Navigation", () => {
     seed("studio-navigation-empty.json").then(({ model }) => {
       emptyModel = model;
     });
+    seed("studio-navigation-single.json").then(({ model, items }) => {
+      singlePage = model;
+      [singlePageItem] = items;
+    });
+  });
+
+  after(() => {
+    [pageset, block, emptyModel, singlePage]
+      .filter(Boolean)
+      .forEach((model) => cy.deleteModel(model.ZUID));
   });
 
   beforeEach(() => {
@@ -149,10 +164,12 @@ describe("Studio Navigation", () => {
 
   it("lists a multi-page model's items in sort order and filters them", () => {
     cy.getBySelector("StudioResourceSelectInput").click();
+    // pages[3] has no sort, so it comes last.
     optionsInOrder("StudioResourceOption").should("deep.equal", [
       pages[1].meta.ZUID,
       pages[2].meta.ZUID,
       pages[0].meta.ZUID,
+      pages[3].meta.ZUID,
     ]);
 
     cy.getBySelector("StudioResourceSelectInput").clear().type("Nav Charlie");
@@ -165,6 +182,50 @@ describe("Studio Navigation", () => {
     cy.getBySelector("StudioPreviewFrame")
       .should("have.attr", "src")
       .and("include", `${pathOf(pages[2])}?studio=bridge`);
+  });
+
+  it("renders a single-page model's item", () => {
+    pickTemplate(singlePage);
+
+    cy.location("search").should("eq", `?path=${pathOf(singlePageItem)}`);
+    cy.getBySelector("StudioPreviewFrame")
+      .should("have.attr", "src")
+      .and("include", `${pathOf(singlePageItem)}?studio=bridge`);
+    cy.getBySelector("StudioTemplateSelectInput", { timeout: 30000 }).should(
+      "have.value",
+      singlePage.label
+    );
+    cy.getBySelector("StudioResourceSelect").should("not.exist");
+  });
+
+  it("loads a block variant straight from its URL", () => {
+    cy.visit(`/studio?block=${block.ZUID}&variant=${variants[0].meta.ZUID}`);
+
+    cy.getBySelector("StudioPreviewFrame", { timeout: 30000 })
+      .should("have.attr", "src")
+      .and(
+        "include",
+        `/-/block/${block.name}.html?variant=${variants[0].meta.ZUID}`
+      );
+    cy.getBySelector("StudioEmptyPanel").should("exist");
+    cy.getBySelector("StudioTemplateSelectInput").should(
+      "have.value",
+      block.label
+    );
+    cy.getBySelector("StudioResourceSelectInput").should(
+      "have.value",
+      variants[0].web.metaTitle
+    );
+
+    cy.visit(`/studio?block=${block.ZUID}&variant=7-0000000000-000000`);
+    cy.getBySelector("StudioBlockNotFound", { timeout: 30000 }).should(
+      "be.visible"
+    );
+    cy.getBySelector("StudioPreviewFrame").should(
+      "have.attr",
+      "src",
+      "about:blank"
+    );
   });
 
   it("renders a block's first variant preview-only and switches variants", () => {

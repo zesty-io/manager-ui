@@ -73,6 +73,19 @@
         "title": "Nav Charlie",
         "body": "Sorted second"
       }
+    },
+    {
+      "meta": {
+        "sort": null
+      },
+      "web": {
+        "metaLinkText": "Nav Delta",
+        "metaTitle": "Nav Delta"
+      },
+      "data": {
+        "title": "Nav Delta",
+        "body": "No sort, listed last"
+      }
     }
   ]
 }
