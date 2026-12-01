@@ -697,6 +697,7 @@
   "studioAiPreviewTooLarge": "Файл превышает лимит запроса сервиса предпросмотра в 1 MiB.",
   "studioAiPreviewUnavailable": "Предпросмотр недоступен",
   "studioBackToElement": "Назад к элементу",
+  "studioBlockNotFound": "Этот блок или вариант больше не существует.",
   "studioBlockPreviewOnly": "Варианты блоков в Studio доступны только для просмотра.",
   "studioBridgeError": "Ошибка моста",
   "studioCannotSave": "Не удалось сохранить: {{label}}",

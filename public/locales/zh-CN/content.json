@@ -646,6 +646,7 @@
   "studioAiPreviewTooLarge": "文件超过了预览服务 1 MiB 的请求上限。",
   "studioAiPreviewUnavailable": "预览不可用",
   "studioBackToElement": "返回元素",
+  "studioBlockNotFound": "此区块或变体已不存在。",
   "studioBlockPreviewOnly": "区块变体在 Studio 中仅供预览。",
   "studioBridgeError": "桥接错误",
   "studioCannotSave": "无法保存：{{label}}",

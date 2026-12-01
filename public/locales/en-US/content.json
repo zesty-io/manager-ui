@@ -663,6 +663,7 @@
   "studioAiPreviewTooLarge": "The file is larger than the preview service's 1 MiB request limit.",
   "studioAiPreviewUnavailable": "Preview unavailable",
   "studioBackToElement": "Back to Element",
+  "studioBlockNotFound": "This block or variant no longer exists.",
   "studioBlockPreviewOnly": "Block variants are preview-only in Studio.",
   "studioBridgeError": "Bridge error",
   "studioCannotSave": "Cannot Save: {{label}}",

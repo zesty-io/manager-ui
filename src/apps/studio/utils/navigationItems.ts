@@ -32,9 +32,9 @@ export type StudioNavigationTarget =
 export const getNavigationItemLabel = (item: ContentItem): string =>
   item.web?.metaTitle?.trim() || item.meta?.ZUID || "";
 
-// `meta.sort` is the instance-wide order written by the content nav reorder.
-// The API does not order by it and it is often null, so sort here: ascending,
-// nulls last, ties keep the API's order (Array.prototype.sort is stable).
+// `meta.sort` is the item's stored order; the content nav reorder writes it
+// for single-page items. The API does not order by it and it is often null,
+// so sort here: ascending, nulls last, ties keep the API's order.
 const sortBySortOrder = (items: ContentItem[]): ContentItem[] =>
   [...items].sort((a, b) => {
     const aSort = typeof a.meta?.sort === "number" ? a.meta.sort : null;
@@ -48,26 +48,30 @@ const sortBySortOrder = (items: ContentItem[]): ContentItem[] =>
 /**
  * The items a model's dropdown offers, in the order its first one is chosen.
  *
- * Pages keep the items that have a path in `langID` (the language Studio is
- * showing). A single-page model falls back to its item in any language, since
- * it has only the one page. Block variants keep `langID`, which callers pass
- * as the instance default language.
+ * Pages keep the items that have a path in `langID`, the language Studio is
+ * showing, falling back to the default language when the model has none in
+ * `langID`; a single-page model then falls back to its item in any language.
+ * Block variants keep the default language.
  */
 export const getNavigationItems = (
   items: ContentItem[] | undefined,
   modelType: NavigableModelType,
-  langID: number | null
+  langID: number | null,
+  defaultLangID: number | null
 ): ContentItem[] => {
   if (!items?.length) return [];
-  const inLanguage = (item: ContentItem) =>
-    langID === null || item.meta?.langID === langID;
+  const inLanguage = (id: number | null) => (item: ContentItem) =>
+    id === null || item.meta?.langID === id;
 
   if (modelType === "block") {
-    return sortBySortOrder(items.filter(inLanguage));
+    return sortBySortOrder(items.filter(inLanguage(defaultLangID)));
   }
 
   const withPath = items.filter((item) => !!item.web?.path);
-  const matching = withPath.filter(inLanguage);
+  let matching = withPath.filter(inLanguage(langID));
+  if (!matching.length && langID !== defaultLangID) {
+    matching = withPath.filter(inLanguage(defaultLangID));
+  }
   if (modelType === "templateset" && !matching.length) {
     return sortBySortOrder(withPath);
   }

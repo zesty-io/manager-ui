@@ -41,6 +41,7 @@ import {
   resolveItemByPath,
 } from "./utils/pathResolver";
 import {
+  useGetContentModelItemsQuery,
   useGetContentModelsQuery,
   useGetWebViewsQuery,
   usePublishWebViewMutation,
@@ -489,11 +490,23 @@ export const StudioWrapper = () => {
     [instance?.randomHashID, previewLock]
   );
 
-  const blockModelName =
-    contentModels?.find((model) => model.ZUID === blockModelParam)?.name ?? "";
+  const blockModel = contentModels?.find(
+    (model) => model.ZUID === blockModelParam && model.type === "block"
+  );
+  const blockModelName = blockModel?.name ?? "";
+  const { data: blockVariants } = useGetContentModelItemsQuery(
+    { modelZUID: blockModelParam },
+    { skip: !isBlockPreview }
+  );
+  // A deleted block or variant, or a hand-edited URL.
+  const isBlockMissing =
+    isBlockPreview &&
+    ((!!contentModels && !blockModel) ||
+      (!!blockVariants &&
+        !blockVariants.some((variant) => variant.meta.ZUID === variantParam)));
 
   const iframeSrc = useMemo(() => {
-    if (isEmptyModel) {
+    if (isEmptyModel || isBlockMissing) {
       return "about:blank";
     }
     if (isBlockPreview) {
@@ -504,6 +517,7 @@ export const StudioWrapper = () => {
     blockModelName,
     buildBlockIframeSrc,
     buildIframeSrc,
+    isBlockMissing,
     isBlockPreview,
     isEmptyModel,
     previewPath,
@@ -594,33 +608,36 @@ export const StudioWrapper = () => {
     unresolvedPath,
   ]);
 
+  const postPathChange = useCallback((normalized: string) => {
+    if (window.parent && window.parent !== window) {
+      // When Studio itself is embedded, notify the outer parent window so it
+      // can stay in sync with the active preview path.
+      window.parent.postMessage(
+        {
+          source: "zesty-studio-host",
+          message: {
+            type: "PATH_CHANGE",
+            location: {
+              path: normalized,
+              search: window.location.search,
+              hash: window.location.hash,
+              href: window.location.href,
+            },
+          },
+        },
+        "*"
+      );
+    }
+  }, []);
+
   const updateStudioUrl = useCallback(
     (path: string) => {
       if (!location.pathname.startsWith("/studio")) return;
       const normalized = normalizePath(path || "/");
       history.replace(`/studio?path=${normalized}`);
-
-      if (window.parent && window.parent !== window) {
-        // When Studio itself is embedded, notify the outer parent window so it
-        // can stay in sync with the active preview path.
-        window.parent.postMessage(
-          {
-            source: "zesty-studio-host",
-            message: {
-              type: "PATH_CHANGE",
-              location: {
-                path: normalized,
-                search: window.location.search,
-                hash: window.location.hash,
-                href: window.location.href,
-              },
-            },
-          },
-          "*"
-        );
-      }
+      postPathChange(normalized);
     },
-    [history, location.pathname]
+    [history, location.pathname, postPathChange]
   );
 
   const handleEditInManager = useCallback(() => {
@@ -1685,23 +1702,41 @@ export const StudioWrapper = () => {
   // The template and item dropdowns navigate through the URL, never by setting
   // state directly, so the unsaved-edits Prompt can block the switch before
   // anything changes, and a reload lands on the same view.
+  // The path a dropdown switch is waiting to land on. PATH_CHANGE is posted
+  // once the URL holds it, not before, since the Prompt may cancel the switch.
+  const pendingPathChangeRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (pendingPathChangeRef.current !== normalizedPathParam) return;
+    pendingPathChangeRef.current = null;
+    postPathChange(normalizedPathParam);
+  }, [normalizedPathParam, postPathChange]);
+
   const handleStudioNavigate = useCallback(
     (target: StudioNavigationTarget) => {
+      if (!location.pathname.startsWith("/studio")) return false;
+      let nextUrl: string;
       if (target.kind === "path") {
-        updateStudioUrl(target.path);
-        return;
+        const normalized = normalizePath(target.path);
+        pendingPathChangeRef.current = normalized;
+        nextUrl = `/studio?path=${normalized}`;
+      } else {
+        pendingPathChangeRef.current = null;
+        const params =
+          target.kind === "block"
+            ? new URLSearchParams({
+                block: target.modelZUID,
+                variant: target.itemZUID,
+              })
+            : new URLSearchParams({ model: target.modelZUID });
+        nextUrl = `/studio?${params}`;
       }
-      if (!location.pathname.startsWith("/studio")) return;
-      const params =
-        target.kind === "block"
-          ? new URLSearchParams({
-              block: target.modelZUID,
-              variant: target.itemZUID,
-            })
-          : new URLSearchParams({ model: target.modelZUID });
-      history.replace(`/studio?${params}`);
+      // Without a pending-edits Prompt the replace lands synchronously; with
+      // one, the location only changes once the user confirms.
+      const searchBefore = history.location.search;
+      history.replace(nextUrl);
+      return history.location.search !== searchBefore;
     },
-    [history, location.pathname, updateStudioUrl]
+    [history, location.pathname]
   );
 
   const requestClearSelection = useCallback(() => {
@@ -2624,8 +2659,7 @@ export const StudioWrapper = () => {
 
   // Entering a block variant or an empty model leaves the page behind: there
   // is no item to edit and no bridge on the canvas, so drop the page, its
-  // selection, its layers tree and its undo history. Keyed on the view rather
-  // than the callbacks, whose identities change with every selection.
+  // selection, its layers tree and its undo history.
   const nonPageViewKey = isPageMode
     ? null
     : `${blockModelParam}:${variantParam}:${emptyModelParam}`;
@@ -2642,17 +2676,22 @@ export const StudioWrapper = () => {
     setHistoryEnabled(false);
     studioHistory.reset(false);
     resetLayersTree();
-    // A new block src fires the frame's load, which clears this. An empty
-    // model's frame stays on about:blank, which may not reload at all.
-    setIsNavigating(isBlockPreview);
+    setIsNavigating(false);
   }, [
     clearLayoutSelection,
     clearSelection,
-    isBlockPreview,
     nonPageViewKey,
     resetLayersTree,
     studioHistory,
   ]);
+
+  // A block's src waits on its model's name, so the spinner follows the src
+  // rather than the URL; the frame's load clears it.
+  useEffect(() => {
+    if (isBlockPreview && iframeSrc !== "about:blank") {
+      setIsNavigating(true);
+    }
+  }, [iframeSrc, isBlockPreview]);
   const handleBeforeAiReplyApplied = useCallback(
     () => historyRef.current?.beginStep("ai"),
     []
@@ -2915,7 +2954,7 @@ export const StudioWrapper = () => {
               />
             }
             logoSrc={contentOneLogoOnly}
-            showAiButton={canUseAi}
+            showAiButton={canUseAi && isPageMode}
             isAiPanelOpen={showAiPanel}
             onToggleAiPanel={handleToggleAiPanel}
             onFeedbackClick={() => setShowFeedbackModal(true)}
@@ -2959,9 +2998,13 @@ export const StudioWrapper = () => {
               minWidth={0}
               position="relative"
             >
-              {isEmptyModel ? (
+              {isEmptyModel || isBlockMissing ? (
                 <Box
-                  data-cy="StudioNavigationEmpty"
+                  data-cy={
+                    isEmptyModel
+                      ? "StudioNavigationEmpty"
+                      : "StudioBlockNotFound"
+                  }
                   sx={{
                     position: "absolute",
                     inset: 0,
@@ -2974,7 +3017,9 @@ export const StudioWrapper = () => {
                   }}
                 >
                   <Typography variant="body2" color="text.secondary">
-                    {t("content.studioNavigationNoItems")}
+                    {isEmptyModel
+                      ? t("content.studioNavigationNoItems")
+                      : t("content.studioBlockNotFound")}
                   </Typography>
                 </Box>
               ) : null}
@@ -3239,7 +3284,9 @@ export const StudioWrapper = () => {
         email={userEmail}
         instanceName={instance?.name}
         instanceZUID={instance?.ZUID}
-        activePage={previewPath}
+        activePage={
+          isPageMode ? previewPath : `${location.pathname}${location.search}`
+        }
         mode={interactionMode}
       />
       {imageEditState && (

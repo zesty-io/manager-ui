@@ -680,6 +680,7 @@
   "studioAiPreviewTooLarge": "El archivo supera el límite de 1 MiB por solicitud del servicio de vista previa.",
   "studioAiPreviewUnavailable": "Vista previa no disponible",
   "studioBackToElement": "Volver al elemento",
+  "studioBlockNotFound": "Este bloque o variante ya no existe.",
   "studioBlockPreviewOnly": "Las variantes de bloque solo se pueden previsualizar en Studio.",
   "studioBridgeError": "Error de puente",
   "studioCannotSave": "No se puede guardar: {{label}}",
