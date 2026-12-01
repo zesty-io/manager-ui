@@ -23,12 +23,12 @@ export default ({
   onSuccess = () => {},
   mode = "MultiSelect",
 }: {
-  url: string;
+  url: string | undefined;
   onSuccess?: (assets: ReadonlyArray<BynderImage>) => void;
   mode?: BynderMode;
 }) => {
   BynderCompactView.open({
-    portal: { url },
+    portal: { url: url ?? "" },
     mode,
     language: getBynderLanguage(),
     onSuccess,
