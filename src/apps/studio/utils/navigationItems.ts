@@ -1,0 +1,94 @@
+import {
+  ContentItem,
+  ContentModel,
+  ModelType,
+} from "../../../shell/services/types";
+
+// Model types Studio can render, in the order the template dropdown groups
+// them. A headless `dataset` has no page to show.
+export const NAVIGABLE_MODEL_TYPES = [
+  "templateset",
+  "pageset",
+  "block",
+] as const;
+
+export type NavigableModelType = (typeof NAVIGABLE_MODEL_TYPES)[number];
+
+export type NavigableModel = ContentModel & { type: NavigableModelType };
+
+export const isNavigableModel = (
+  model: ContentModel
+): model is NavigableModel =>
+  (NAVIGABLE_MODEL_TYPES as readonly ModelType[]).includes(model.type);
+
+// Where the template / item dropdowns send Studio. Pages go through the
+// existing `?path=` flow; a block variant has no path and gets its own params;
+// a model with nothing to render keeps only the model.
+export type StudioNavigationTarget =
+  | { kind: "path"; path: string }
+  | { kind: "block"; modelZUID: string; itemZUID: string }
+  | { kind: "empty"; modelZUID: string };
+
+export const getNavigationItemLabel = (item: ContentItem): string =>
+  item.web?.metaTitle?.trim() || item.meta?.ZUID || "";
+
+// `meta.sort` is the instance-wide order written by the content nav reorder.
+// The API does not order by it and it is often null, so sort here: ascending,
+// nulls last, ties keep the API's order (Array.prototype.sort is stable).
+const sortBySortOrder = (items: ContentItem[]): ContentItem[] =>
+  [...items].sort((a, b) => {
+    const aSort = typeof a.meta?.sort === "number" ? a.meta.sort : null;
+    const bSort = typeof b.meta?.sort === "number" ? b.meta.sort : null;
+    if (aSort === bSort) return 0;
+    if (aSort === null) return 1;
+    if (bSort === null) return -1;
+    return aSort - bSort;
+  });
+
+/**
+ * The items a model's dropdown offers, in the order its first one is chosen.
+ *
+ * Pages keep the items that have a path in `langID` (the language Studio is
+ * showing). A single-page model falls back to its item in any language, since
+ * it has only the one page. Block variants keep `langID`, which callers pass
+ * as the instance default language.
+ */
+export const getNavigationItems = (
+  items: ContentItem[] | undefined,
+  modelType: NavigableModelType,
+  langID: number | null
+): ContentItem[] => {
+  if (!items?.length) return [];
+  const inLanguage = (item: ContentItem) =>
+    langID === null || item.meta?.langID === langID;
+
+  if (modelType === "block") {
+    return sortBySortOrder(items.filter(inLanguage));
+  }
+
+  const withPath = items.filter((item) => !!item.web?.path);
+  const matching = withPath.filter(inLanguage);
+  if (modelType === "templateset" && !matching.length) {
+    return sortBySortOrder(withPath);
+  }
+  return sortBySortOrder(matching);
+};
+
+export const getItemNavigationTarget = (
+  model: Pick<ContentModel, "ZUID" | "type">,
+  item: ContentItem
+): StudioNavigationTarget => {
+  if (model.type === "block") {
+    return { kind: "block", modelZUID: model.ZUID, itemZUID: item.meta.ZUID };
+  }
+  return { kind: "path", path: item.web.path };
+};
+
+export const getModelNavigationTarget = (
+  model: Pick<ContentModel, "ZUID" | "type">,
+  navigationItems: ContentItem[]
+): StudioNavigationTarget => {
+  const [first] = navigationItems;
+  if (!first) return { kind: "empty", modelZUID: model.ZUID };
+  return getItemNavigationTarget(model, first);
+};

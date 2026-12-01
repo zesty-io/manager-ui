@@ -7,6 +7,7 @@ import {
   Dialog,
   Modal,
   Paper,
+  Typography,
 } from "@mui/material";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -40,11 +41,14 @@ import {
   resolveItemByPath,
 } from "./utils/pathResolver";
 import {
+  useGetContentModelsQuery,
   useGetWebViewsQuery,
   usePublishWebViewMutation,
   useUpdateWebViewMutation,
 } from "shell/services/instance";
 import { StudioHeader } from "./components/StudioHeader";
+import { StudioNavigation } from "./components/StudioNavigation";
+import { StudioNavigationTarget } from "./utils/navigationItems";
 import { StudioFeedbackModal } from "./components/StudioFeedbackModal";
 import { StudioPreview } from "./components/StudioPreview";
 import { StudioSidePanel } from "./components/StudioSidePanel";
@@ -278,6 +282,16 @@ export const StudioWrapper = () => {
     () => normalizePath(rawPathParam || "/"),
     [rawPathParam]
   );
+  // A block variant has no path, so it is addressed by its own params and
+  // rendered preview-only. A model with no items to show keeps just `?model=`.
+  // Neither has a `?path=`, which would otherwise resolve to the homepage.
+  const blockModelParam = searchParams.get("block") || "";
+  const variantParam = searchParams.get("variant") || "";
+  const emptyModelParam = searchParams.get("model") || "";
+  const isBlockPreview = !!blockModelParam && !!variantParam;
+  const isEmptyModel = !isBlockPreview && !!emptyModelParam;
+  const isPageMode = !isBlockPreview && !isEmptyModel;
+  const { data: contentModels } = useGetContentModelsQuery();
 
   const instance = useSelector((state: AppState) => state.instance);
   const previewLock = useSelector((state: AppState) =>
@@ -454,10 +468,47 @@ export const StudioWrapper = () => {
     normalizedPathParam || pageItem?.web?.path || "/"
   );
 
-  const iframeSrc = useMemo(
-    () => buildIframeSrc(previewPath),
-    [buildIframeSrc, previewPath]
+  // A block variant renders its fragment as a full page. No `studio=bridge`:
+  // Studio does not edit blocks, so nothing on the canvas talks back. No
+  // `version` either, which renders the latest.
+  const buildBlockIframeSrc = useCallback(
+    (modelName: string, variantZUID: string) => {
+      if (!modelName) return "about:blank";
+      const instanceHash = instance?.randomHashID ?? "";
+      const queryParams = new URLSearchParams({
+        variant: variantZUID,
+        preview: "global",
+      });
+      if (previewLock) {
+        queryParams.set("zpw", previewLock.value);
+      }
+      return `${CONFIG.URL_PREVIEW_PROTOCOL}${instanceHash}${
+        CONFIG.URL_PREVIEW
+      }/-/block/${encodeURIComponent(modelName)}.html?${queryParams}`;
+    },
+    [instance?.randomHashID, previewLock]
   );
+
+  const blockModelName =
+    contentModels?.find((model) => model.ZUID === blockModelParam)?.name ?? "";
+
+  const iframeSrc = useMemo(() => {
+    if (isEmptyModel) {
+      return "about:blank";
+    }
+    if (isBlockPreview) {
+      return buildBlockIframeSrc(blockModelName, variantParam);
+    }
+    return buildIframeSrc(previewPath);
+  }, [
+    blockModelName,
+    buildBlockIframeSrc,
+    buildIframeSrc,
+    isBlockPreview,
+    isEmptyModel,
+    previewPath,
+    variantParam,
+  ]);
   const [isNavigating, setIsNavigating] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const refreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -479,6 +530,11 @@ export const StudioWrapper = () => {
     ? t("content.studioPreviewOnly")
     : panelTitle;
 
+  // Read after an await: a block or empty model picked while a page was still
+  // resolving must not be overwritten by that page.
+  const isPageModeRef = useRef(isPageMode);
+  isPageModeRef.current = isPageMode;
+
   const updateItemByPath = useCallback(
     async (path: string, options?: { onApplied?: () => void }) => {
       const { onApplied } = options ?? {};
@@ -489,6 +545,7 @@ export const StudioWrapper = () => {
       });
 
       const applyResolved = () => {
+        if (!isPageModeRef.current) return;
         if (resolved?.meta?.ZUID && resolved?.meta?.contentModelZUID) {
           const normalized = normalizePath(path || "/");
           onApplied?.();
@@ -508,6 +565,7 @@ export const StudioWrapper = () => {
   );
 
   useEffect(() => {
+    if (!isPageMode) return;
     if (
       !resolvedFromCache?.meta?.ZUID ||
       !resolvedFromCache?.meta?.contentModelZUID
@@ -529,6 +587,7 @@ export const StudioWrapper = () => {
   }, [
     clearLayoutSelection,
     clearSelection,
+    isPageMode,
     pageItemZUID,
     pageModelZUID,
     resolvedFromCache,
@@ -1609,6 +1668,11 @@ export const StudioWrapper = () => {
 
   const lastResolvedPathRef = useRef<string | null>(null);
   useEffect(() => {
+    if (!isPageMode) {
+      // Forget the last page, so navigating back to it resolves it again.
+      lastResolvedPathRef.current = null;
+      return;
+    }
     if (!normalizedPathParam) return;
     if (lastResolvedPathRef.current === normalizedPathParam) return;
     lastResolvedPathRef.current = normalizedPathParam;
@@ -1616,7 +1680,29 @@ export const StudioWrapper = () => {
     setIsNavigating(true);
     setPreviewPath(normalized);
     updateItemByPath(normalized, { onApplied: clearSelection });
-  }, [normalizedPathParam, updateItemByPath, clearSelection]);
+  }, [isPageMode, normalizedPathParam, updateItemByPath, clearSelection]);
+
+  // The template and item dropdowns navigate through the URL, never by setting
+  // state directly, so the unsaved-edits Prompt can block the switch before
+  // anything changes, and a reload lands on the same view.
+  const handleStudioNavigate = useCallback(
+    (target: StudioNavigationTarget) => {
+      if (target.kind === "path") {
+        updateStudioUrl(target.path);
+        return;
+      }
+      if (!location.pathname.startsWith("/studio")) return;
+      const params =
+        target.kind === "block"
+          ? new URLSearchParams({
+              block: target.modelZUID,
+              variant: target.itemZUID,
+            })
+          : new URLSearchParams({ model: target.modelZUID });
+      history.replace(`/studio?${params}`);
+    },
+    [history, location.pathname, updateStudioUrl]
+  );
 
   const requestClearSelection = useCallback(() => {
     clearSelection();
@@ -2535,6 +2621,38 @@ export const StudioWrapper = () => {
     // An AI turn's step closes once its render is on the canvas.
     studioHistory.endStep();
   };
+
+  // Entering a block variant or an empty model leaves the page behind: there
+  // is no item to edit and no bridge on the canvas, so drop the page, its
+  // selection, its layers tree and its undo history. Keyed on the view rather
+  // than the callbacks, whose identities change with every selection.
+  const nonPageViewKey = isPageMode
+    ? null
+    : `${blockModelParam}:${variantParam}:${emptyModelParam}`;
+  const lastNonPageViewRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (lastNonPageViewRef.current === nonPageViewKey) return;
+    lastNonPageViewRef.current = nonPageViewKey;
+    if (!nonPageViewKey) return;
+    clearSelection();
+    clearLayoutSelection();
+    setPageItemZUID("");
+    setPageModelZUID("");
+    setUnresolvedPath(false);
+    setHistoryEnabled(false);
+    studioHistory.reset(false);
+    resetLayersTree();
+    // A new block src fires the frame's load, which clears this. An empty
+    // model's frame stays on about:blank, which may not reload at all.
+    setIsNavigating(isBlockPreview);
+  }, [
+    clearLayoutSelection,
+    clearSelection,
+    isBlockPreview,
+    nonPageViewKey,
+    resetLayersTree,
+    studioHistory,
+  ]);
   const handleBeforeAiReplyApplied = useCallback(
     () => historyRef.current?.beginStep("ai"),
     []
@@ -2767,12 +2885,41 @@ export const StudioWrapper = () => {
             pageModelZUID={pageModelZUID}
             pageItemZUID={pageItemZUID}
             unresolvedPath={unresolvedPath}
+            isPreviewOnly={!isPageMode}
+            navigationSlot={
+              // A path with no CMS item keeps the last page's ZUIDs, so the
+              // dropdowns show nothing for it rather than that page.
+              <StudioNavigation
+                currentModelZUID={
+                  isBlockPreview
+                    ? blockModelParam
+                    : isEmptyModel
+                    ? emptyModelParam
+                    : unresolvedPath
+                    ? ""
+                    : pageModelZUID
+                }
+                currentItemZUID={
+                  isBlockPreview
+                    ? variantParam
+                    : isPageMode && !unresolvedPath
+                    ? pageItemZUID
+                    : ""
+                }
+                pageLangID={
+                  isPageMode && typeof pageItem?.meta?.langID === "number"
+                    ? pageItem.meta.langID
+                    : undefined
+                }
+                onNavigate={handleStudioNavigate}
+              />
+            }
             logoSrc={contentOneLogoOnly}
             showAiButton={canUseAi}
             isAiPanelOpen={showAiPanel}
             onToggleAiPanel={handleToggleAiPanel}
             onFeedbackClick={() => setShowFeedbackModal(true)}
-            showHistoryControls={historyEnabled}
+            showHistoryControls={historyEnabled && isPageMode}
             canUndo={studioHistory.canUndo}
             canRedo={studioHistory.canRedo}
             onUndo={studioHistory.undo}
@@ -2805,7 +2952,32 @@ export const StudioWrapper = () => {
                 disabled={isAiPreviewing}
               />
             </ResizableContainer>
-            <Box display="flex" flexDirection="column" flex="1" minWidth={0}>
+            <Box
+              display="flex"
+              flexDirection="column"
+              flex="1"
+              minWidth={0}
+              position="relative"
+            >
+              {isEmptyModel ? (
+                <Box
+                  data-cy="StudioNavigationEmpty"
+                  sx={{
+                    position: "absolute",
+                    inset: 0,
+                    zIndex: 5,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    p: 3,
+                    bgcolor: "grey.50",
+                  }}
+                >
+                  <Typography variant="body2" color="text.secondary">
+                    {t("content.studioNavigationNoItems")}
+                  </Typography>
+                </Box>
+              ) : null}
               {isAiPreviewing && aiPreview ? (
                 <StudioAIPreview preview={aiPreview} />
               ) : null}
@@ -2837,7 +3009,26 @@ export const StudioWrapper = () => {
                 }
               />
             </Box>
-            {showAiPanel ? (
+            {!isPageMode ? (
+              // Nothing on the canvas is editable: a block variant is
+              // preview-only, and an empty model renders nothing.
+              <StudioEmptyPanel
+                title={
+                  isBlockPreview
+                    ? t("content.studioPreviewOnly")
+                    : contentModels?.find(
+                        (model) => model.ZUID === emptyModelParam
+                      )?.label || t("content.studioPreviewOnly")
+                }
+                message={
+                  isBlockPreview
+                    ? t("content.studioBlockPreviewOnly")
+                    : t("content.studioNavigationNoItems")
+                }
+                drawerWidth={drawerWidth}
+                logoSrc={contentOneLogo}
+              />
+            ) : showAiPanel ? (
               <StudioAIPanel
                 onClose={() => setIsAiPanelOpen(false)}
                 pageModelZUID={pageModelZUID}
