@@ -1,3 +1,4 @@
+// Stubbed because dev is synced nightly from prod, so a missing portal URL can't be seeded
 const stubSettings = (settings) => {
   cy.intercept("GET", "**/env/settings", {
     statusCode: 200,
