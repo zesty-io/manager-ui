@@ -36,6 +36,7 @@ import {
   useCreateItemPublishingMutation,
   useGetContentItemQuery,
   useGetContentModelFieldsQuery,
+  useGetContentModelQuery,
   useGetWorkflowStatusLabelsQuery,
 } from "../../../../../../shell/services/instance";
 import { Error } from "../../components/Editor/Field/FieldShell";
@@ -132,6 +133,11 @@ export const ItemCreate = () => {
     isSuccess: isSuccessNewModelFields,
     isLoading: isFetchingNewModelFields,
   } = useGetContentModelFieldsQuery({ modelZUID });
+  // Meta reads the model from this query and validates against its type, so
+  // wait for it; an error falls through so the existing fallbacks still show
+  const { currentData: rtkModel, isError: isRtkModelError } =
+    useGetContentModelQuery(modelZUID, { skip: !modelZUID });
+  const isRtkModelSettled = !!rtkModel || isRtkModelError;
   const { data: statusLabels } = useGetWorkflowStatusLabelsQuery();
   const hasAllowPublishLabel = statusLabels?.some(
     (label) => label.allowPublish
@@ -556,7 +562,11 @@ export const ItemCreate = () => {
   return (
     <WithLoader
       condition={
-        !loading && item && isSuccessNewModelFields && !isFetchingNewModelFields
+        !loading &&
+        item &&
+        isSuccessNewModelFields &&
+        !isFetchingNewModelFields &&
+        isRtkModelSettled
       }
       message={t("content.itemCreateLoading")}
     >
