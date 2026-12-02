@@ -367,6 +367,7 @@ describe("Studio Navigation", () => {
   });
 
   it("shows an empty state for a model with no items", () => {
+    cy.intercept("**/content/models/undefined/**").as("undefinedModel");
     pickTemplate(emptyModel);
 
     cy.location("search").should("eq", `?model=${emptyModel.ZUID}`);
@@ -376,5 +377,7 @@ describe("Studio Navigation", () => {
       emptyModel.label
     );
     cy.getBySelector("StudioResourceSelectInput").should("be.disabled");
+    // Nothing on the page asks for a model or item it does not have.
+    cy.get("@undefinedModel.all").should("have.length", 0);
   });
 });

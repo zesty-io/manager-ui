@@ -259,15 +259,19 @@ export const StudioHeader = ({
           {t("content.feedbackButtonLabel")}
         </Button>
         <Box minWidth={96}>
-          <LanguageSelector
-            modelZUIDOverride={pageModelZUID}
-            itemZUIDOverride={pageItemZUID}
-            onChange={({ langCode }) => {
-              if (!langCode) return;
-              onLanguageChange(langCode);
-            }}
-            disabled={unresolvedPath || isPreviewOnly}
-          />
+          {/* Without both ZUIDs the selector falls back to route params, which
+              /studio does not have, and requests versions for "undefined". */}
+          {pageModelZUID && pageItemZUID ? (
+            <LanguageSelector
+              modelZUIDOverride={pageModelZUID}
+              itemZUIDOverride={pageItemZUID}
+              onChange={({ langCode }) => {
+                if (!langCode) return;
+                onLanguageChange(langCode);
+              }}
+              disabled={unresolvedPath || isPreviewOnly}
+            />
+          ) : null}
         </Box>
         {canSelectMode && availableModes.length > 1 ? (
           <ToggleButtonGroup
