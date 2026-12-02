@@ -509,23 +509,23 @@ export const StudioWrapper = () => {
     { modelZUID: blockModelParam },
     { skip: !isBlockPreview }
   );
-  // `?model=` is where the template pick sends a model with nothing to show.
-  // A stale or bookmarked one may have items by now, so the model's items are
-  // checked with the dropdown's own filter before the empty state is shown.
   const emptyModel = contentModels?.find(
     (model) => model.ZUID === emptyModelParam
   );
   const navigableEmptyModel =
     emptyModel && isNavigableModel(emptyModel) ? emptyModel : null;
-  const { data: languages } = useGetLangsQuery({});
+  const { data: languages, isError: isLangsError } = useGetLangsQuery({});
   const { currentData: emptyModelItems, isError: isEmptyModelItemsError } =
     useGetContentModelItemsQuery(
       { modelZUID: emptyModelParam },
       { skip: !isEmptyModel || !navigableEmptyModel }
     );
   const emptyModelTarget = useMemo(() => {
-    if (!navigableEmptyModel || !emptyModelItems || !languages) return null;
-    const defaultLangID = languages.find((lang) => lang.default)?.ID ?? null;
+    if (!navigableEmptyModel || !emptyModelItems) return null;
+    // Without languages (still loading) wait; if they failed, filter on none,
+    // as the dropdown does.
+    if (!languages && !isLangsError) return null;
+    const defaultLangID = languages?.find((lang) => lang.default)?.ID ?? null;
     return getModelNavigationTarget(
       navigableEmptyModel,
       getNavigationItems(
@@ -535,14 +535,13 @@ export const StudioWrapper = () => {
         defaultLangID
       )
     );
-  }, [emptyModelItems, languages, navigableEmptyModel]);
-  // Settled empty: the model's items loaded and none qualify, or the model is
-  // unknown (or not a page or block) once the models have loaded.
-  const showEmptyModel =
-    isEmptyModel &&
-    ((!!contentModels && !navigableEmptyModel) ||
-      isEmptyModelItemsError ||
-      emptyModelTarget?.kind === "empty");
+  }, [emptyModelItems, isLangsError, languages, navigableEmptyModel]);
+  // Set when the redirect below could not leave `?model=`.
+  const [emptyModelRedirectFailed, setEmptyModelRedirectFailed] =
+    useState(false);
+  useEffect(() => {
+    setEmptyModelRedirectFailed(false);
+  }, [emptyModelParam]);
 
   // A deleted block or variant, or a hand-edited URL.
   const isBlockMissing =
@@ -1803,11 +1802,32 @@ export const StudioWrapper = () => {
   );
 
   // A `?model=` whose model has items goes to them, as a template pick would.
+  // Not while other edits are unsaved: the Prompt would hold it with nothing
+  // on screen to explain why.
   useEffect(() => {
     if (!isEmptyModel || !emptyModelTarget) return;
     if (emptyModelTarget.kind === "empty") return;
-    handleStudioNavigate(emptyModelTarget);
-  }, [emptyModelTarget, handleStudioNavigate, isEmptyModel]);
+    if (hasPendingContentChanges) return;
+    if (!handleStudioNavigate(emptyModelTarget)) {
+      setEmptyModelRedirectFailed(true);
+    }
+  }, [
+    emptyModelTarget,
+    handleStudioNavigate,
+    hasPendingContentChanges,
+    isEmptyModel,
+  ]);
+
+  // Settled empty: the model's items loaded and none qualify, the model is
+  // unknown (or not a page or block) once models have loaded, or its items
+  // exist but the redirect to them is not happening.
+  const showEmptyModel =
+    isEmptyModel &&
+    ((!!contentModels && !navigableEmptyModel) ||
+      isEmptyModelItemsError ||
+      emptyModelTarget?.kind === "empty" ||
+      (!!emptyModelTarget &&
+        (hasPendingContentChanges || emptyModelRedirectFailed)));
 
   const requestClearSelection = useCallback(() => {
     clearSelection();
@@ -3100,7 +3120,7 @@ export const StudioWrapper = () => {
               <StudioPreview
                 iframeRef={iframeRef}
                 iframeSrc={iframeSrc}
-                isNavigating={isNavigating}
+                isNavigating={isNavigating || (isEmptyModel && !showEmptyModel)}
                 isBusy={
                   isRefreshing ||
                   studioSaving ||

@@ -381,6 +381,26 @@ describe("Studio Navigation", () => {
     );
   });
 
+  it("leaves a stale ?model= for a block model for its last saved variant", () => {
+    cy.visit(`/studio?model=${block.ZUID}`);
+
+    // variants[1] was saved last.
+    cy.location("search", { timeout: 30000 }).should(
+      "eq",
+      `?block=${block.ZUID}&variant=${variants[1].meta.ZUID}`
+    );
+    cy.getBySelector("StudioEmptyPanel").should("exist");
+  });
+
+  it("keeps a direct ?model= for a model with no items on the empty state", () => {
+    cy.visit(`/studio?model=${emptyModel.ZUID}`);
+
+    cy.getBySelector("StudioNavigationEmpty", { timeout: 30000 }).should(
+      "be.visible"
+    );
+    cy.location("search").should("eq", `?model=${emptyModel.ZUID}`);
+  });
+
   it("shows an empty state for a model with no items", () => {
     cy.intercept("**/content/models/undefined/**").as("undefinedModel");
     pickTemplate(emptyModel);
