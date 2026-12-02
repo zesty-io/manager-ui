@@ -113,6 +113,29 @@ describe("Studio Navigation", () => {
     );
   });
 
+  it("opens the template select as a search over ungrouped pages, then blocks", () => {
+    cy.getBySelector("StudioTemplateSelectInput").click();
+    cy.getBySelector("StudioTemplateSelectInput")
+      .should("have.value", "")
+      .and("have.attr", "placeholder", "Search pages");
+    // No group headers: every row of the list is an option.
+    cy.get('[role="listbox"]')
+      .children()
+      .each(($row) => {
+        expect($row.attr("data-cy")).to.match(/^StudioTemplateOption-/);
+      });
+
+    cy.getBySelector("StudioTemplateSelectInput").type("Studio Navigation");
+    optionsInOrder("StudioTemplateOption").then((zuids) => {
+      expect(zuids.indexOf(pageset.ZUID), "page model listed").to.be.at.least(
+        0
+      );
+      expect(zuids.indexOf(block.ZUID), "block after pages").to.be.greaterThan(
+        zuids.indexOf(pageset.ZUID)
+      );
+    });
+  });
+
   it("lists single-page, multi-page and block models but not datasets", () => {
     cy.getBySelector("StudioTemplateSelectInput").clear().type(pageset.label);
     cy.getBySelector(`StudioTemplateOption-${pageset.ZUID}`).should("exist");
@@ -182,6 +205,20 @@ describe("Studio Navigation", () => {
     cy.getBySelector("StudioPreviewFrame")
       .should("have.attr", "src")
       .and("include", `${pathOf(pages[2])}?studio=bridge`);
+  });
+
+  it("shows each page's path under its title and matches it on type-ahead", () => {
+    cy.getBySelector("StudioResourceSelectInput").click();
+    cy.getBySelector(`StudioResourceOptionPath-${pages[1].meta.ZUID}`).should(
+      "have.text",
+      pathOf(pages[1])
+    );
+
+    // A path fragment no title contains ("Nav Charlie" has a space).
+    cy.getBySelector("StudioResourceSelectInput").clear().type("nav-charlie");
+    optionsInOrder("StudioResourceOption").should("deep.equal", [
+      pages[2].meta.ZUID,
+    ]);
   });
 
   it("renders a single-page model's item", () => {
