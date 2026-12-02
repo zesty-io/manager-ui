@@ -61,7 +61,9 @@ describe("WYSIWYG: Google Docs paste cleanup", () => {
       // The empty <h2><b><br><br></b></h2> block is gone
       expect(body.querySelectorAll("h2")).to.have.length(0);
       // Trailing <br> in the last paragraph is gone
-      expect(body.querySelectorAll("p > br")).to.have.length(0);
+      const last = Array.from(body.querySelectorAll("p")).pop();
+      expect(last?.textContent).to.eq("Bold text");
+      expect(last?.querySelector("br")).to.eq(null);
     });
   });
 
