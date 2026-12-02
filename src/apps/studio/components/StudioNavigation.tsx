@@ -1,5 +1,7 @@
 import DescriptionRoundedIcon from "@mui/icons-material/DescriptionRounded";
 import FormatListBulletedRoundedIcon from "@mui/icons-material/FormatListBulletedRounded";
+import HomeRoundedIcon from "@mui/icons-material/HomeRounded";
+import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import {
   Autocomplete,
   Box,
@@ -23,26 +25,30 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { useDispatch } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import { List, ListImperativeAPI, RowComponentProps } from "react-window";
 import {
   useGetContentModelItemsQuery,
   useGetContentModelsQuery,
+  useGetContentNavItemsQuery,
   useGetLangsQuery,
   useLazyGetContentModelItemsQuery,
 } from "shell/services/instance";
 import { ContentItem } from "shell/services/types";
 import { notify } from "shell/store/notifications";
+import { AppState } from "shell/store/types";
+import { findItemByPath } from "../utils/pathResolver";
 import {
-  NAVIGABLE_MODEL_TYPES,
   NavigableModel,
   NavigableModelType,
   StudioNavigationTarget,
   getItemNavigationTarget,
   getModelNavigationTarget,
   getNavigationItemLabel,
+  getContentNavModelOrder,
   getNavigationItems,
   isNavigableModel,
+  sortNavigableModels,
 } from "../utils/navigationItems";
 
 // The schema app's `modelIconMap` icons.
@@ -55,22 +61,31 @@ const MODEL_TYPE_ICONS: Record<
   block: Block,
 };
 
-const MODEL_TYPE_GROUP_KEYS: Record<NavigableModelType, string> = {
-  templateset: "content.studioNavigationGroupSinglePage",
-  pageset: "content.studioNavigationGroupMultiPage",
-  block: "content.studioNavigationGroupBlock",
-};
+const SELECT_WIDTH = 170;
+const POPOVER_WIDTH = 280;
 
 // Type-ahead matches a model's display label and its reference name.
 const filterModels = createFilterOptions<NavigableModel>({
   stringify: (model) => `${model.label} ${model.name}`,
 });
 
-const filterItems = createFilterOptions<ContentItem>({
-  stringify: getNavigationItemLabel,
-});
+// Type-ahead matches an item's title or, for a page, its path.
+const filterItems = (
+  items: ContentItem[],
+  { inputValue }: { inputValue: string }
+): ContentItem[] => {
+  const query = inputValue.trim().toLowerCase();
+  if (!query) return items;
+  return items.filter(
+    (item) =>
+      getNavigationItemLabel(item).toLowerCase().includes(query) ||
+      !!item.web?.path?.toLowerCase().includes(query)
+  );
+};
 
+// Title only (block variants), or title over path (pages).
 const ITEM_ROW_HEIGHT = 36;
+const PAGE_ROW_HEIGHT = 52;
 const ITEM_VISIBLE_ROWS = 8;
 
 type ItemRowProps = { options: ReactNode[] };
@@ -83,9 +98,10 @@ const ItemRow = ({
   <Box style={style}>{options[index]}</Box>
 );
 
-const ItemListRefContext = createContext<RefObject<ListImperativeAPI> | null>(
-  null
-);
+const ItemListContext = createContext<{
+  listRef: RefObject<ListImperativeAPI> | null;
+  rowHeight: number;
+}>({ listRef: null, rowHeight: ITEM_ROW_HEIGHT });
 
 // A multi-page model can hold thousands of items, so the item list renders
 // only the rows in view.
@@ -93,9 +109,9 @@ const VirtualizedListbox = forwardRef<
   HTMLDivElement,
   HTMLAttributes<HTMLElement>
 >(function VirtualizedListbox({ children, ...other }, ref) {
-  const listRef = useContext(ItemListRefContext);
+  const { listRef, rowHeight } = useContext(ItemListContext);
   const options = Array.isArray(children) ? children : [children];
-  const height = Math.min(options.length, ITEM_VISIBLE_ROWS) * ITEM_ROW_HEIGHT;
+  const height = Math.min(options.length, ITEM_VISIBLE_ROWS) * rowHeight;
 
   return (
     <div
@@ -106,7 +122,7 @@ const VirtualizedListbox = forwardRef<
       <List
         listRef={listRef ?? undefined}
         rowCount={options.length}
-        rowHeight={ITEM_ROW_HEIGHT}
+        rowHeight={rowHeight}
         overscanCount={5}
         rowProps={{ options }}
         rowComponent={ItemRow}
@@ -139,6 +155,20 @@ export const StudioNavigation = ({
   const { data: models, isLoading: isLoadingModels } =
     useGetContentModelsQuery();
   const { data: languages } = useGetLangsQuery({});
+  const { data: navItems } = useGetContentNavItemsQuery();
+  // The homepage's model, when its item is already in the content cache.
+  const homeModelZUID = useSelector(
+    (state: AppState) =>
+      findItemByPath("/", state.content)?.meta?.contentModelZUID ?? ""
+  );
+  // Open, each select is a search box: it starts empty rather than showing
+  // the selected name. A query is null until the user edits the field, so an
+  // edit made while the list is still closed is shown as typed; it resets on
+  // close.
+  const [isTemplateOpen, setIsTemplateOpen] = useState(false);
+  const [templateQuery, setTemplateQuery] = useState<string | null>(null);
+  const [isItemOpen, setIsItemOpen] = useState(false);
+  const [itemQuery, setItemQuery] = useState<string | null>(null);
   const [fetchModelItems] = useLazyGetContentModelItemsQuery();
   // The model picked while its items load, so the dropdown does not snap back.
   const [pendingModel, setPendingModel] = useState<NavigableModel | null>(null);
@@ -157,15 +187,11 @@ export const StudioNavigation = ({
 
   const modelOptions = useMemo(
     () =>
-      (models ?? [])
-        .filter(isNavigableModel)
-        .sort(
-          (a, b) =>
-            NAVIGABLE_MODEL_TYPES.indexOf(a.type) -
-              NAVIGABLE_MODEL_TYPES.indexOf(b.type) ||
-            a.label.localeCompare(b.label)
-        ),
-    [models]
+      sortNavigableModels(
+        (models ?? []).filter(isNavigableModel),
+        getContentNavModelOrder(navItems)
+      ),
+    [models, navItems]
   );
 
   const currentModel = useMemo(
@@ -242,12 +268,20 @@ export const StudioNavigation = ({
     onNavigate(getItemNavigationTarget(currentModel, item));
   };
 
-  const renderModelIcon = (type: NavigableModelType) => {
-    const Icon = MODEL_TYPE_ICONS[type];
+  const renderModelIcon = (model: NavigableModel) => {
+    const Icon =
+      model.ZUID === homeModelZUID
+        ? HomeRoundedIcon
+        : MODEL_TYPE_ICONS[model.type];
     return <Icon fontSize="small" sx={{ color: "text.secondary" }} />;
   };
+  const searchIcon = (
+    <SearchRoundedIcon fontSize="small" sx={{ color: "text.secondary" }} />
+  );
 
   const selectedModel = pendingModel ?? currentModel;
+  const showItemPaths = currentModel?.type === "pageset";
+  const itemRowHeight = showItemPaths ? PAGE_ROW_HEIGHT : ITEM_ROW_HEIGHT;
   const itemSelectLabel =
     currentModel?.type === "block"
       ? t("content.studioNavigationVariantLabel")
@@ -265,10 +299,27 @@ export const StudioNavigation = ({
         // MUI cannot type a controlled `disableClearable` value as nullable.
         value={selectedModel as NavigableModel}
         onChange={(_evt, model) => handleModelChange(model)}
+        open={isTemplateOpen}
+        onOpen={() => setIsTemplateOpen(true)}
+        onClose={() => {
+          setIsTemplateOpen(false);
+          setTemplateQuery(null);
+        }}
+        inputValue={
+          templateQuery ?? (isTemplateOpen ? "" : selectedModel?.label ?? "")
+        }
+        onInputChange={(_evt, value, reason) => {
+          if (reason === "input") setTemplateQuery(value);
+        }}
         isOptionEqualToValue={(option, value) => option.ZUID === value.ZUID}
         getOptionLabel={(model) => model.label}
-        groupBy={(model) => t(MODEL_TYPE_GROUP_KEYS[model.type])}
         filterOptions={filterModels}
+        slotProps={{
+          popper: {
+            placement: "bottom-start",
+            style: { width: POPOVER_WIDTH },
+          },
+        }}
         renderOption={({ key, ...props }, model) => (
           <Box
             component="li"
@@ -277,7 +328,7 @@ export const StudioNavigation = ({
             data-cy={`StudioTemplateOption-${model.ZUID}`}
             sx={{ gap: 1 }}
           >
-            {renderModelIcon(model.type)}
+            {renderModelIcon(model)}
             <Typography variant="body2" noWrap>
               {model.label}
             </Typography>
@@ -286,7 +337,11 @@ export const StudioNavigation = ({
         renderInput={(params) => (
           <TextField
             {...params}
-            placeholder={t("content.studioNavigationTemplateLabel")}
+            placeholder={
+              isTemplateOpen
+                ? t("content.studioNavigationSearchPages")
+                : t("content.studioNavigationTemplateLabel")
+            }
             inputProps={{
               ...params.inputProps,
               "aria-label": t("content.studioNavigationTemplateLabel"),
@@ -294,16 +349,20 @@ export const StudioNavigation = ({
             }}
             InputProps={{
               ...params.InputProps,
-              startAdornment: selectedModel
-                ? renderModelIcon(selectedModel.type)
+              startAdornment: isTemplateOpen
+                ? searchIcon
+                : selectedModel
+                ? renderModelIcon(selectedModel)
                 : null,
             }}
           />
         )}
-        sx={{ width: 240 }}
+        sx={{ width: SELECT_WIDTH }}
       />
       {showItemSelect && !pendingModel ? (
-        <ItemListRefContext.Provider value={itemListRef}>
+        <ItemListContext.Provider
+          value={{ listRef: itemListRef, rowHeight: itemRowHeight }}
+        >
           <Autocomplete
             data-cy="StudioResourceSelect"
             size="small"
@@ -314,6 +373,21 @@ export const StudioNavigation = ({
             options={itemOptions}
             value={currentItem as ContentItem}
             onChange={(_evt, item) => handleItemChange(item)}
+            open={isItemOpen}
+            onOpen={() => setIsItemOpen(true)}
+            onClose={() => {
+              setIsItemOpen(false);
+              setItemQuery(null);
+            }}
+            inputValue={
+              itemQuery ??
+              (isItemOpen || !currentItem
+                ? ""
+                : getNavigationItemLabel(currentItem))
+            }
+            onInputChange={(_evt, value, reason) => {
+              if (reason === "input") setItemQuery(value);
+            }}
             isOptionEqualToValue={(option, value) =>
               option.meta.ZUID === value.meta.ZUID
             }
@@ -342,28 +416,54 @@ export const StudioNavigation = ({
                     : className
                 }
                 data-cy={`StudioResourceOption-${item.meta.ZUID}`}
-                sx={{ height: ITEM_ROW_HEIGHT }}
+                sx={{ height: itemRowHeight }}
               >
-                <Typography variant="body2" noWrap>
-                  {getNavigationItemLabel(item)}
-                </Typography>
+                <Box display="flex" flexDirection="column" minWidth={0}>
+                  <Typography variant="body2" noWrap>
+                    {getNavigationItemLabel(item)}
+                  </Typography>
+                  {showItemPaths && item.web?.path ? (
+                    <Typography
+                      variant="body3"
+                      color="text.secondary"
+                      noWrap
+                      data-cy={`StudioResourceOptionPath-${item.meta.ZUID}`}
+                    >
+                      {item.web.path}
+                    </Typography>
+                  ) : null}
+                </Box>
               </Box>
             )}
             renderInput={(params) => (
               <TextField
                 {...params}
-                placeholder={itemSelectLabel}
+                placeholder={
+                  isItemOpen
+                    ? t("content.studioNavigationSearch")
+                    : itemSelectLabel
+                }
                 inputProps={{
                   ...params.inputProps,
                   "aria-label": itemSelectLabel,
                   "data-cy": "StudioResourceSelectInput",
                 }}
+                InputProps={{
+                  ...params.InputProps,
+                  startAdornment: isItemOpen ? searchIcon : null,
+                }}
               />
             )}
-            slotProps={{ listbox: { component: VirtualizedListbox } }}
-            sx={{ width: 220 }}
+            slotProps={{
+              listbox: { component: VirtualizedListbox },
+              popper: {
+                placement: "bottom-start",
+                style: { width: POPOVER_WIDTH },
+              },
+            }}
+            sx={{ width: SELECT_WIDTH }}
           />
-        </ItemListRefContext.Provider>
+        </ItemListContext.Provider>
       ) : null}
     </Box>
   );

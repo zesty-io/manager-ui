@@ -1,6 +1,7 @@
 import {
   ContentItem,
   ContentModel,
+  ContentNavItem,
   ModelType,
 } from "../../../shell/services/types";
 
@@ -101,3 +102,53 @@ export const getModelNavigationTarget = (
   if (!first) return { kind: "empty", modelZUID: model.ZUID };
   return getItemNavigationTarget(model, first);
 };
+
+// Each page model's position in the content nav, walked depth first by `sort`.
+// A single-page model appears as its item's entry, a multi-page model as its
+// own; blocks and datasets are not in the nav.
+export const getContentNavModelOrder = (
+  navItems: ContentNavItem[] | undefined
+): Map<string, number> => {
+  const order = new Map<string, number>();
+  if (!navItems?.length) return order;
+  const children = new Map<string, ContentNavItem[]>();
+  navItems.forEach((item) => {
+    const parent =
+      item.parentZUID && item.parentZUID !== "0" ? item.parentZUID : "";
+    children.set(parent, [...(children.get(parent) ?? []), item]);
+  });
+  const visit = (parent: string, seen: Set<string>) => {
+    if (seen.has(parent)) return;
+    seen.add(parent);
+    [...(children.get(parent) ?? [])]
+      .sort((a, b) => a.sort - b.sort || a.label.localeCompare(b.label))
+      .forEach((item) => {
+        if (
+          item.contentModelZUID &&
+          (item.type === "item" || item.type === "pageset") &&
+          !order.has(item.contentModelZUID)
+        ) {
+          order.set(item.contentModelZUID, order.size);
+        }
+        visit(item.ZUID, seen);
+      });
+  };
+  visit("", new Set());
+  return order;
+};
+
+// Pages in content nav order (any the nav does not list after them, by
+// label), then blocks by label.
+export const sortNavigableModels = (
+  models: NavigableModel[],
+  navOrder: Map<string, number>
+): NavigableModel[] =>
+  [...models].sort((a, b) => {
+    const aBlock = a.type === "block";
+    const bBlock = b.type === "block";
+    if (aBlock !== bBlock) return aBlock ? 1 : -1;
+    const aIndex = navOrder.get(a.ZUID) ?? Infinity;
+    const bIndex = navOrder.get(b.ZUID) ?? Infinity;
+    if (aIndex !== bIndex) return aIndex - bIndex;
+    return a.label.localeCompare(b.label);
+  });
