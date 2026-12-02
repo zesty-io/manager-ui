@@ -173,8 +173,10 @@ export const StudioNavigation = ({
     [currentModelZUID, modelOptions]
   );
 
-  // A navigation that lands, or a `?path=` load, settles any pending pick.
+  // A navigation that lands, or a `?path=` load, settles any pending pick. An
+  // empty model is a page still resolving (e.g. coming back from a block).
   useEffect(() => {
+    if (!currentModelZUID) return;
     setPendingModel(null);
   }, [currentModelZUID, currentItemZUID]);
 

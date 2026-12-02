@@ -630,10 +630,17 @@ export const StudioWrapper = () => {
     }
   }, []);
 
+  // The path a dropdown switch is waiting to land on. PATH_CHANGE is posted
+  // once the URL holds it, not before, since the Prompt may cancel the switch.
+  const pendingPathChangeRef = useRef<string | null>(null);
+
   const updateStudioUrl = useCallback(
     (path: string) => {
       if (!location.pathname.startsWith("/studio")) return;
       const normalized = normalizePath(path || "/");
+      // This call announces its own path; a cancelled dropdown switch to the
+      // same path must not announce it again.
+      pendingPathChangeRef.current = null;
       history.replace(`/studio?path=${normalized}`);
       postPathChange(normalized);
     },
@@ -1702,19 +1709,19 @@ export const StudioWrapper = () => {
   // The template and item dropdowns navigate through the URL, never by setting
   // state directly, so the unsaved-edits Prompt can block the switch before
   // anything changes, and a reload lands on the same view.
-  // The path a dropdown switch is waiting to land on. PATH_CHANGE is posted
-  // once the URL holds it, not before, since the Prompt may cancel the switch.
-  const pendingPathChangeRef = useRef<string | null>(null);
+  // Keyed on the URL, not the path: leaving a block for the homepage keeps
+  // `normalizedPathParam` at "/".
   useEffect(() => {
     const pendingPath = pendingPathChangeRef.current;
     if (!pendingPath) return;
     // Any landing settles it: the awaited path is announced, and a switch the
     // Prompt cancelled is dropped once something else lands instead.
     pendingPathChangeRef.current = null;
-    if (pendingPath === normalizedPathParam) {
+    if (isPageMode && pendingPath === normalizedPathParam) {
       postPathChange(normalizedPathParam);
     }
-  }, [normalizedPathParam, postPathChange]);
+    // Deliberately only location.search: this runs once per landing.
+  }, [location.search]);
 
   const handleStudioNavigate = useCallback(
     (target: StudioNavigationTarget) => {
