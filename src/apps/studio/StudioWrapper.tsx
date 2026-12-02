@@ -494,7 +494,7 @@ export const StudioWrapper = () => {
     (model) => model.ZUID === blockModelParam && model.type === "block"
   );
   const blockModelName = blockModel?.name ?? "";
-  const { data: blockVariants } = useGetContentModelItemsQuery(
+  const { currentData: blockVariants } = useGetContentModelItemsQuery(
     { modelZUID: blockModelParam },
     { skip: !isBlockPreview }
   );
@@ -1706,9 +1706,14 @@ export const StudioWrapper = () => {
   // once the URL holds it, not before, since the Prompt may cancel the switch.
   const pendingPathChangeRef = useRef<string | null>(null);
   useEffect(() => {
-    if (pendingPathChangeRef.current !== normalizedPathParam) return;
+    const pendingPath = pendingPathChangeRef.current;
+    if (!pendingPath) return;
+    // Any landing settles it: the awaited path is announced, and a switch the
+    // Prompt cancelled is dropped once something else lands instead.
     pendingPathChangeRef.current = null;
-    postPathChange(normalizedPathParam);
+    if (pendingPath === normalizedPathParam) {
+      postPathChange(normalizedPathParam);
+    }
   }, [normalizedPathParam, postPathChange]);
 
   const handleStudioNavigate = useCallback(
@@ -1730,9 +1735,14 @@ export const StudioWrapper = () => {
             : new URLSearchParams({ model: target.modelZUID });
         nextUrl = `/studio?${params}`;
       }
-      // Without a pending-edits Prompt the replace lands synchronously; with
-      // one, the location only changes once the user confirms.
       const searchBefore = history.location.search;
+      if (nextUrl === `/studio${searchBefore}`) {
+        pendingPathChangeRef.current = null;
+        return false;
+      }
+      // Without a pending-edits Prompt the replace lands synchronously; with
+      // one, the location only changes once the user confirms, so the
+      // awaited path stays recorded for the effect above.
       history.replace(nextUrl);
       return history.location.search !== searchBefore;
     },

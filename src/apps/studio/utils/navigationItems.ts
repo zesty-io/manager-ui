@@ -32,17 +32,22 @@ export type StudioNavigationTarget =
 export const getNavigationItemLabel = (item: ContentItem): string =>
   item.web?.metaTitle?.trim() || item.meta?.ZUID || "";
 
-// `meta.sort` is the item's stored order; the content nav reorder writes it
-// for single-page items. The API does not order by it and it is often null,
-// so sort here: ascending, nulls last, ties keep the API's order.
-const sortBySortOrder = (items: ContentItem[]): ContentItem[] =>
+// Last saved first, the content list's default order (`lastSaved`, desc):
+// `web.createdAt` is when the item's current version was saved. Items with
+// no date go last; ties keep the API's order.
+const savedAt = (item: ContentItem): number | null => {
+  const time = item.web?.createdAt ? Date.parse(item.web.createdAt) : NaN;
+  return Number.isNaN(time) ? null : time;
+};
+
+const sortByLastSaved = (items: ContentItem[]): ContentItem[] =>
   [...items].sort((a, b) => {
-    const aSort = typeof a.meta?.sort === "number" ? a.meta.sort : null;
-    const bSort = typeof b.meta?.sort === "number" ? b.meta.sort : null;
-    if (aSort === bSort) return 0;
-    if (aSort === null) return 1;
-    if (bSort === null) return -1;
-    return aSort - bSort;
+    const aSaved = savedAt(a);
+    const bSaved = savedAt(b);
+    if (aSaved === bSaved) return 0;
+    if (aSaved === null) return 1;
+    if (bSaved === null) return -1;
+    return bSaved - aSaved;
   });
 
 /**
@@ -64,7 +69,7 @@ export const getNavigationItems = (
     id === null || item.meta?.langID === id;
 
   if (modelType === "block") {
-    return sortBySortOrder(items.filter(inLanguage(defaultLangID)));
+    return sortByLastSaved(items.filter(inLanguage(defaultLangID)));
   }
 
   const withPath = items.filter((item) => !!item.web?.path);
@@ -73,9 +78,9 @@ export const getNavigationItems = (
     matching = withPath.filter(inLanguage(defaultLangID));
   }
   if (modelType === "templateset" && !matching.length) {
-    return sortBySortOrder(withPath);
+    return sortByLastSaved(withPath);
   }
-  return sortBySortOrder(matching);
+  return sortByLastSaved(matching);
 };
 
 export const getItemNavigationTarget = (

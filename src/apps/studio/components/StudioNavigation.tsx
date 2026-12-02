@@ -176,7 +176,7 @@ export const StudioNavigation = ({
   // A navigation that lands, or a `?path=` load, settles any pending pick.
   useEffect(() => {
     setPendingModel(null);
-  }, [currentModelZUID]);
+  }, [currentModelZUID, currentItemZUID]);
 
   const showItemSelect =
     currentModel?.type === "pageset" || currentModel?.type === "block";
