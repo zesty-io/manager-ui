@@ -16,6 +16,12 @@ const getUploadFixture = () => ({
   lastModified: Date.now(),
 });
 
+// The hidden file inputs exist before the bin data the upload flow needs has
+// loaded, and a file attached in that window is silently dropped. The Upload
+// button only enables once that data is ready, so wait on it first.
+const waitForUploadReady = () =>
+  cy.getBySelector("fileUploadButton").should("not.be.disabled");
+
 describe("Media uploads", () => {
   let uploadedFileId;
   let folderId;
@@ -61,6 +67,7 @@ describe("Media uploads", () => {
     });
 
     cy.intercept("POST", "**/upload/**").as("upload");
+    waitForUploadReady();
     cy.get("input[type=file]")
       .first()
       .selectFile(getUploadFixture(), { force: true });
@@ -80,6 +87,7 @@ describe("Media uploads", () => {
     });
 
     cy.intercept("POST", "**/upload/**").as("upload");
+    waitForUploadReady();
     cy.get("input[type=file]")
       .first()
       .selectFile(getUploadFixture(), { force: true });
@@ -99,6 +107,7 @@ describe("Media uploads", () => {
     });
 
     cy.intercept("POST", "**/upload/**").as("upload");
+    waitForUploadReady();
     cy.get("input[type=file]")
       .first()
       .selectFile(getUploadFixture(), { force: true });
@@ -118,6 +127,7 @@ describe("Media uploads", () => {
     });
 
     cy.intercept("POST", "**/upload/**").as("upload");
+    waitForUploadReady();
     // Drop onto the dropzone root (not the hidden file input) so react-dropzone's
     // drag listeners, which are attached to the root element, actually fire.
     cy.getBySelector("dnd-provider-box").selectFile(getUploadFixture(), {
