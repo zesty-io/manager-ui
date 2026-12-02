@@ -22,27 +22,21 @@
   ],
   "items": [
     {
-      "meta": {
-        "sort": 1
-      },
       "web": {
         "metaLinkText": "Nav Variant Second",
         "metaTitle": "Nav Variant Second"
       },
       "data": {
-        "title": "Sorted second"
+        "title": "Listed second"
       }
     },
     {
-      "meta": {
-        "sort": 0
-      },
       "web": {
         "metaLinkText": "Nav Variant First",
         "metaTitle": "Nav Variant First"
       },
       "data": {
-        "title": "Sorted first"
+        "title": "Listed first"
       }
     }
   ]

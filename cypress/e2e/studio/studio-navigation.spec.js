@@ -25,12 +25,26 @@ describe("Studio Navigation", () => {
     cy.getBySelector(`StudioTemplateOption-${model.ZUID}`).click();
   };
 
-  // Item creation ignores `meta.sort`, so each item list response carries the
-  // fixture's sorts, returned in reverse order with nulls first.
-  const stubFixtureSorts = (model, items) => {
-    const sortByZUID = Object.fromEntries(
-      items.map((item) => [item.meta.ZUID, item.fixtureSort])
+  // When each seeded item was "last saved" (`web.createdAt`), by fixture
+  // index. Expected order, last saved first: pages 1, 2, 0, then 3 (no date);
+  // variants 1, 0. Seeding saves them all within seconds, so the stub sets
+  // the dates and returns the list oldest first, undated first.
+  const SAVED_AT = {
+    pages: [
+      "2026-01-01T00:00:00Z",
+      "2026-03-01T00:00:00Z",
+      "2026-02-01T00:00:00Z",
+      null,
+    ],
+    variants: ["2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z"],
+  };
+
+  const stubSavedAt = (model, items, savedAt) => {
+    const savedAtByZUID = Object.fromEntries(
+      items.map((item, index) => [item.meta.ZUID, savedAt[index]])
     );
+    const time = (item) =>
+      item.web.createdAt ? Date.parse(item.web.createdAt) : -Infinity;
     const route = {
       method: "GET",
       pathname: `/v1/content/models/${model.ZUID}/items`,
@@ -41,37 +55,23 @@ describe("Studio Navigation", () => {
       req.continue((res) => {
         if (!Array.isArray(res.body?.data)) return;
         res.body.data = res.body.data
-          .map((item) => ({
-            ...item,
-            meta: {
-              ...item.meta,
-              sort:
-                item.meta.ZUID in sortByZUID
-                  ? sortByZUID[item.meta.ZUID]
-                  : item.meta.sort,
-            },
-          }))
-          .sort((a, b) => {
-            if (a.meta.sort === null) return -1;
-            if (b.meta.sort === null) return 1;
-            return b.meta.sort - a.meta.sort;
-          });
+          .map((item) =>
+            item.meta.ZUID in savedAtByZUID
+              ? {
+                  ...item,
+                  web: {
+                    ...item.web,
+                    createdAt: savedAtByZUID[item.meta.ZUID],
+                  },
+                }
+              : item
+          )
+          .sort((a, b) => time(a) - time(b));
       });
     });
   };
 
-  // Seeded items come back in fixture order but without the fixture's sort
-  // (it reads back null), so carry it over by index.
-  const seed = (fixture) =>
-    cy.task("seed:content", `fixtures/${fixture}`).then((seeded) =>
-      cy.fixture(fixture).then((json) => ({
-        ...seeded,
-        items: seeded.items.map((item, index) => ({
-          ...item,
-          fixtureSort: json.items[index].meta.sort,
-        })),
-      }))
-    );
+  const seed = (fixture) => cy.task("seed:content", `fixtures/${fixture}`);
 
   before(() => {
     seed("studio-navigation-pageset.json").then(({ model, items }) => {
@@ -100,8 +100,8 @@ describe("Studio Navigation", () => {
   beforeEach(() => {
     // Staff keep the mode toggle, which block previews must disable.
     cy.stubStaffUser();
-    stubFixtureSorts(pageset, pages);
-    stubFixtureSorts(block, variants);
+    stubSavedAt(pageset, pages, SAVED_AT.pages);
+    stubSavedAt(block, variants, SAVED_AT.variants);
     cy.waitOn("/v1/content/models**", () => {
       cy.visitStudio(pathOf(pages[0]));
     });
@@ -145,13 +145,13 @@ describe("Studio Navigation", () => {
     );
   });
 
-  it("renders a multi-page model's first item by sort order", () => {
+  it("renders a multi-page model's last saved item", () => {
     // Start from the block, so choosing the multi-page model is a real switch.
     pickTemplate(block);
     cy.location("search").should("include", `block=${block.ZUID}`);
 
     pickTemplate(pageset);
-    // pages[1] carries meta.sort 0.
+    // pages[1] was saved last.
     cy.location("search").should("eq", `?path=${pathOf(pages[1])}`);
     cy.getBySelector("StudioPreviewFrame")
       .should("have.attr", "src")
@@ -162,9 +162,9 @@ describe("Studio Navigation", () => {
     );
   });
 
-  it("lists a multi-page model's items in sort order and filters them", () => {
+  it("lists a multi-page model's items last saved first and filters them", () => {
     cy.getBySelector("StudioResourceSelectInput").click();
-    // pages[3] has no sort, so it comes last.
+    // pages[3] has no saved date, so it comes last.
     optionsInOrder("StudioResourceOption").should("deep.equal", [
       pages[1].meta.ZUID,
       pages[2].meta.ZUID,
@@ -231,7 +231,7 @@ describe("Studio Navigation", () => {
   it("renders a block's first variant preview-only and switches variants", () => {
     pickTemplate(block);
 
-    // variants[1] carries meta.sort 0.
+    // variants[1] was saved last.
     cy.location("search").should(
       "eq",
       `?block=${block.ZUID}&variant=${variants[1].meta.ZUID}`

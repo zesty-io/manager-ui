@@ -36,55 +36,43 @@
   ],
   "items": [
     {
-      "meta": {
-        "sort": 2
-      },
       "web": {
         "metaLinkText": "Nav Alpha",
         "metaTitle": "Nav Alpha"
       },
       "data": {
         "title": "Nav Alpha",
-        "body": "Sorted third"
+        "body": "Listed third"
       }
     },
     {
-      "meta": {
-        "sort": 0
-      },
       "web": {
         "metaLinkText": "Nav Bravo",
         "metaTitle": "Nav Bravo"
       },
       "data": {
         "title": "Nav Bravo",
-        "body": "Sorted first"
+        "body": "Listed first"
       }
     },
     {
-      "meta": {
-        "sort": 1
-      },
       "web": {
         "metaLinkText": "Nav Charlie",
         "metaTitle": "Nav Charlie"
       },
       "data": {
         "title": "Nav Charlie",
-        "body": "Sorted second"
+        "body": "Listed second"
       }
     },
     {
-      "meta": {
-        "sort": null
-      },
       "web": {
         "metaLinkText": "Nav Delta",
         "metaTitle": "Nav Delta"
       },
       "data": {
         "title": "Nav Delta",
-        "body": "No sort, listed last"
+        "body": "No saved date, listed last"
       }
     }
   ]

@@ -36,9 +36,6 @@
   ],
   "items": [
     {
-      "meta": {
-        "sort": 0
-      },
       "web": {
         "metaLinkText": "Nav Single",
         "metaTitle": "Nav Single"
