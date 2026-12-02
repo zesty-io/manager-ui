@@ -366,6 +366,21 @@ describe("Studio Navigation", () => {
     cy.location("search").should("include", `block=${block.ZUID}`);
   });
 
+  it("leaves a stale ?model= for a model that has items", () => {
+    cy.visit(`/studio?model=${pageset.ZUID}`);
+
+    // pages[1] was saved last.
+    cy.location("search", { timeout: 30000 }).should(
+      "eq",
+      `?path=${pathOf(pages[1])}`
+    );
+    cy.getBySelector("StudioNavigationEmpty").should("not.exist");
+    cy.getBySelector("StudioResourceSelectInput", { timeout: 30000 }).should(
+      "have.value",
+      pages[1].web.metaTitle
+    );
+  });
+
   it("shows an empty state for a model with no items", () => {
     cy.intercept("**/content/models/undefined/**").as("undefinedModel");
     pickTemplate(emptyModel);

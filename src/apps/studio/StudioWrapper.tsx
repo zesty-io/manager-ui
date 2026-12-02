@@ -43,13 +43,19 @@ import {
 import {
   useGetContentModelItemsQuery,
   useGetContentModelsQuery,
+  useGetLangsQuery,
   useGetWebViewsQuery,
   usePublishWebViewMutation,
   useUpdateWebViewMutation,
 } from "shell/services/instance";
 import { StudioHeader } from "./components/StudioHeader";
 import { StudioNavigation } from "./components/StudioNavigation";
-import { StudioNavigationTarget } from "./utils/navigationItems";
+import {
+  StudioNavigationTarget,
+  getModelNavigationTarget,
+  getNavigationItems,
+  isNavigableModel,
+} from "./utils/navigationItems";
 import { StudioFeedbackModal } from "./components/StudioFeedbackModal";
 import { StudioPreview } from "./components/StudioPreview";
 import { StudioSidePanel } from "./components/StudioSidePanel";
@@ -503,6 +509,41 @@ export const StudioWrapper = () => {
     { modelZUID: blockModelParam },
     { skip: !isBlockPreview }
   );
+  // `?model=` is where the template pick sends a model with nothing to show.
+  // A stale or bookmarked one may have items by now, so the model's items are
+  // checked with the dropdown's own filter before the empty state is shown.
+  const emptyModel = contentModels?.find(
+    (model) => model.ZUID === emptyModelParam
+  );
+  const navigableEmptyModel =
+    emptyModel && isNavigableModel(emptyModel) ? emptyModel : null;
+  const { data: languages } = useGetLangsQuery({});
+  const { currentData: emptyModelItems, isError: isEmptyModelItemsError } =
+    useGetContentModelItemsQuery(
+      { modelZUID: emptyModelParam },
+      { skip: !isEmptyModel || !navigableEmptyModel }
+    );
+  const emptyModelTarget = useMemo(() => {
+    if (!navigableEmptyModel || !emptyModelItems || !languages) return null;
+    const defaultLangID = languages.find((lang) => lang.default)?.ID ?? null;
+    return getModelNavigationTarget(
+      navigableEmptyModel,
+      getNavigationItems(
+        emptyModelItems,
+        navigableEmptyModel.type,
+        defaultLangID,
+        defaultLangID
+      )
+    );
+  }, [emptyModelItems, languages, navigableEmptyModel]);
+  // Settled empty: the model's items loaded and none qualify, or the model is
+  // unknown (or not a page or block) once the models have loaded.
+  const showEmptyModel =
+    isEmptyModel &&
+    ((!!contentModels && !navigableEmptyModel) ||
+      isEmptyModelItemsError ||
+      emptyModelTarget?.kind === "empty");
+
   // A deleted block or variant, or a hand-edited URL.
   const isBlockMissing =
     isBlockPreview &&
@@ -1760,6 +1801,13 @@ export const StudioWrapper = () => {
     },
     [history, location.pathname]
   );
+
+  // A `?model=` whose model has items goes to them, as a template pick would.
+  useEffect(() => {
+    if (!isEmptyModel || !emptyModelTarget) return;
+    if (emptyModelTarget.kind === "empty") return;
+    handleStudioNavigate(emptyModelTarget);
+  }, [emptyModelTarget, handleStudioNavigate, isEmptyModel]);
 
   const requestClearSelection = useCallback(() => {
     clearSelection();
@@ -3021,10 +3069,10 @@ export const StudioWrapper = () => {
               minWidth={0}
               position="relative"
             >
-              {isEmptyModel || isBlockMissing ? (
+              {showEmptyModel || isBlockMissing ? (
                 <Box
                   data-cy={
-                    isEmptyModel
+                    showEmptyModel
                       ? "StudioNavigationEmpty"
                       : "StudioBlockNotFound"
                   }
@@ -3040,7 +3088,7 @@ export const StudioWrapper = () => {
                   }}
                 >
                   <Typography variant="body2" color="text.secondary">
-                    {isEmptyModel
+                    {showEmptyModel
                       ? t("content.studioNavigationNoItems")
                       : t("content.studioBlockNotFound")}
                   </Typography>
@@ -3091,7 +3139,9 @@ export const StudioWrapper = () => {
                 message={
                   isBlockPreview
                     ? t("content.studioBlockPreviewOnly")
-                    : t("content.studioNavigationNoItems")
+                    : showEmptyModel
+                    ? t("content.studioNavigationNoItems")
+                    : ""
                 }
                 drawerWidth={drawerWidth}
                 logoSrc={contentOneLogo}
