@@ -25,7 +25,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { useDispatch, useSelector } from "react-redux";
+import { useDispatch } from "react-redux";
 import { List, ListImperativeAPI, RowComponentProps } from "react-window";
 import {
   useGetContentModelItemsQuery,
@@ -36,8 +36,6 @@ import {
 } from "shell/services/instance";
 import { ContentItem } from "shell/services/types";
 import { notify } from "shell/store/notifications";
-import { AppState } from "shell/store/types";
-import { findItemByPath } from "../utils/pathResolver";
 import {
   NavigableModel,
   NavigableModelType,
@@ -137,6 +135,8 @@ type StudioNavigationProps = {
   currentModelZUID: string;
   /** The item Studio is rendering; empty when the model has none. */
   currentItemZUID: string;
+  /** The homepage's model, when its item is in the content cache. */
+  homeModelZUID: string;
   /** Language of the rendered page. Unset for a block or an empty model. */
   pageLangID?: number;
   /** Returns false when the switch did not happen at once (the unsaved edits
@@ -147,6 +147,7 @@ type StudioNavigationProps = {
 export const StudioNavigation = ({
   currentModelZUID,
   currentItemZUID,
+  homeModelZUID,
   pageLangID,
   onNavigate,
 }: StudioNavigationProps) => {
@@ -156,11 +157,6 @@ export const StudioNavigation = ({
     useGetContentModelsQuery();
   const { data: languages } = useGetLangsQuery({});
   const { data: navItems } = useGetContentNavItemsQuery();
-  // The homepage's model, when its item is already in the content cache.
-  const homeModelZUID = useSelector(
-    (state: AppState) =>
-      findItemByPath("/", state.content)?.meta?.contentModelZUID ?? ""
-  );
   // Open, each select is a search box: it starts empty rather than showing
   // the selected name. A query is null until the user edits the field, so an
   // edit made while the list is still closed is shown as typed; it resets on

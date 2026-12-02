@@ -435,6 +435,11 @@ export const StudioWrapper = () => {
     () => findItemByPath(normalizedPathParam, contentItems),
     [contentItems, normalizedPathParam]
   );
+  // The template dropdown marks the homepage's model with a home icon.
+  const homeModelZUID = useMemo(
+    () => findItemByPath("/", contentItems)?.meta?.contentModelZUID ?? "",
+    [contentItems]
+  );
 
   const [pageItemZUID, setPageItemZUID] = useState("");
   const [pageModelZUID, setPageModelZUID] = useState("");
@@ -2967,6 +2972,7 @@ export const StudioWrapper = () => {
                     ? pageItem.meta.langID
                     : undefined
                 }
+                homeModelZUID={homeModelZUID}
                 onNavigate={handleStudioNavigate}
               />
             }

@@ -113,7 +113,36 @@ describe("Studio Navigation", () => {
     );
   });
 
-  it("opens the template select as a search over ungrouped pages, then blocks", () => {
+  it("opens the template select as a search over pages in content nav order, then blocks", () => {
+    // The nav puts the multi-page model before the single-page one, the
+    // reverse of any order by model type.
+    cy.intercept("GET", "**/v1/env/nav", {
+      body: {
+        data: [
+          {
+            ZUID: pageset.ZUID,
+            label: pageset.label,
+            type: "pageset",
+            contentModelZUID: pageset.ZUID,
+            sort: 0,
+          },
+          {
+            ZUID: singlePageItem.meta.ZUID,
+            label: singlePage.label,
+            type: "item",
+            contentModelZUID: singlePage.ZUID,
+            sort: 1,
+          },
+        ],
+      },
+    }).as("contentNav");
+    cy.reload();
+    cy.wait("@contentNav");
+    cy.getBySelector("StudioResourceSelectInput", { timeout: 30000 }).should(
+      "have.value",
+      pages[0].web.metaTitle
+    );
+
     cy.getBySelector("StudioTemplateSelectInput").click();
     cy.getBySelector("StudioTemplateSelectInput")
       .should("have.value", "")
@@ -127,11 +156,15 @@ describe("Studio Navigation", () => {
 
     cy.getBySelector("StudioTemplateSelectInput").type("Studio Navigation");
     optionsInOrder("StudioTemplateOption").then((zuids) => {
-      expect(zuids.indexOf(pageset.ZUID), "page model listed").to.be.at.least(
-        0
-      );
+      const multiPage = zuids.indexOf(pageset.ZUID);
+      const single = zuids.indexOf(singlePage.ZUID);
+      expect(multiPage, "multi-page model listed").to.be.at.least(0);
+      expect(
+        single,
+        "single-page after multi-page (nav order)"
+      ).to.be.greaterThan(multiPage);
       expect(zuids.indexOf(block.ZUID), "block after pages").to.be.greaterThan(
-        zuids.indexOf(pageset.ZUID)
+        single
       );
     });
   });

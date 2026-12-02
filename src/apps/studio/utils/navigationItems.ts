@@ -111,11 +111,19 @@ export const getContentNavModelOrder = (
 ): Map<string, number> => {
   const order = new Map<string, number>();
   if (!navItems?.length) return order;
+  // An entry whose parent is missing from the nav sits at the root, as in
+  // the content nav.
+  const present = new Set(navItems.map((item) => item.ZUID));
   const children = new Map<string, ContentNavItem[]>();
   navItems.forEach((item) => {
     const parent =
-      item.parentZUID && item.parentZUID !== "0" ? item.parentZUID : "";
-    children.set(parent, [...(children.get(parent) ?? []), item]);
+      item.parentZUID && present.has(item.parentZUID) ? item.parentZUID : "";
+    const siblings = children.get(parent);
+    if (siblings) {
+      siblings.push(item);
+    } else {
+      children.set(parent, [item]);
+    }
   });
   const visit = (parent: string, seen: Set<string>) => {
     if (seen.has(parent)) return;
