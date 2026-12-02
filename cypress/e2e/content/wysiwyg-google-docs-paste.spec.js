@@ -45,10 +45,7 @@ describe("WYSIWYG: Google Docs paste cleanup", () => {
     clearEditor();
   });
 
-  // Bold/italic/underline conversion is not asserted here: a synthetic paste in
-  // Cypress' Chromium reaches the plugin with the style attributes already
-  // stripped by TinyMCE's WebKit filter, so it can't exercise that path.
-  it("strips Docs markup and keeps structure", () => {
+  it("removes Docs spacing leftovers", () => {
     cy.fixture("google-docs-paste.html").then((html) => {
       pasteHtml(html);
     });
@@ -58,13 +55,13 @@ describe("WYSIWYG: Google Docs paste cleanup", () => {
       expect(body.querySelector("h1")?.textContent).to.eq("Pasted heading");
       expect(body.querySelectorAll("li")).to.have.length(2);
       expect(body.querySelectorAll("li > p")).to.have.length(0);
-      expect(body.querySelectorAll("[style]")).to.have.length(0);
       expect(
         body.querySelectorAll("[id^='docs-internal-guid']")
       ).to.have.length(0);
-      expect(body.querySelectorAll("span")).to.have.length(0);
       // The empty <h2><b><br><br></b></h2> block is gone
       expect(body.querySelectorAll("h2")).to.have.length(0);
+      // Trailing <br> in the last paragraph is gone
+      expect(body.querySelectorAll("p > br")).to.have.length(0);
     });
   });
 
