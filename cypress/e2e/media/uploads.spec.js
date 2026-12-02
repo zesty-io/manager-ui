@@ -61,6 +61,8 @@ describe("Media uploads", () => {
     });
 
     cy.intercept("POST", "**/upload/**").as("upload");
+    // The upload flow ignores files until the bin data loads; the button enables once it has.
+    cy.getBySelector("fileUploadButton").should("not.be.disabled");
     cy.get("input[type=file]")
       .first()
       .selectFile(getUploadFixture(), { force: true });
@@ -80,6 +82,7 @@ describe("Media uploads", () => {
     });
 
     cy.intercept("POST", "**/upload/**").as("upload");
+    cy.getBySelector("fileUploadButton").should("not.be.disabled");
     cy.get("input[type=file]")
       .first()
       .selectFile(getUploadFixture(), { force: true });
@@ -99,6 +102,7 @@ describe("Media uploads", () => {
     });
 
     cy.intercept("POST", "**/upload/**").as("upload");
+    cy.getBySelector("fileUploadButton").should("not.be.disabled");
     cy.get("input[type=file]")
       .first()
       .selectFile(getUploadFixture(), { force: true });
@@ -118,6 +122,7 @@ describe("Media uploads", () => {
     });
 
     cy.intercept("POST", "**/upload/**").as("upload");
+    cy.getBySelector("fileUploadButton").should("not.be.disabled");
     // Drop onto the dropzone root (not the hidden file input) so react-dropzone's
     // drag listeners, which are attached to the root element, actually fire.
     cy.getBySelector("dnd-provider-box").selectFile(getUploadFixture(), {

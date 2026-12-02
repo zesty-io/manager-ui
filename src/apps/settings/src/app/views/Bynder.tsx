@@ -238,7 +238,7 @@ export const Bynder = () => {
               variant="contained"
               size="small"
               onClick={handleOpenBynder}
-              data-cy="bynderConnectBtn"
+              data-cy="BynderConnectButton"
             >
               {t("settings.bynderConnect")}
             </Button>
