@@ -48,12 +48,12 @@ describe("AI drawer", () => {
   });
 
   describe("chat history and conversation flow", () => {
-    it("shows a loading state then an empty composer when a page has no chat history yet", () => {
+    it("shows a loading state then an empty composer when the user has no chat history yet", () => {
       cy.clearLocalStorage();
-      cy.intercept("GET", "**/chats", (req) => {
-        req.on("response", (res) => {
-          res.setDelay(1000);
-        });
+      // History is no longer scoped to the page, so stub an empty list.
+      cy.intercept("GET", "**/chats", {
+        body: { data: [] },
+        delay: 1000,
       }).as("getChatSessions");
 
       cy.waitOn("/v1/content/models*", () => {
@@ -72,7 +72,7 @@ describe("AI drawer", () => {
 
       cy.wait("@getChatSessions");
 
-      // No sessions exist for this brand new item, so the empty composer
+      // No sessions exist, so the empty composer
       // renders directly - no back button, since there's no history to go back to.
       cy.getBySelector("AIDrawerComposer").should("exist");
       cy.getBySelector("AIDrawerBackButton").should("not.exist");

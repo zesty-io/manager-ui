@@ -134,7 +134,7 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
   // subtree until ready; child components use bare useTranslation() with
   // qualified keys (t("shell.key")) once it's in the store.
   const { t } = useTranslation("shell");
-  const { pathname, search } = useLocation();
+  const { pathname } = useLocation();
   const isInContentApp = isContentAppPath(pathname);
   const isInContentMeta = isContentMetaPath(pathname);
   const isInBlocks = isBlocksPath(pathname);
@@ -215,14 +215,6 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
   } = useGetChatSessionsQuery(undefined, { skip: !isEnabled });
   const [isStartingNewChat, setIsStartingNewChat] = useState(false);
 
-  const relevantChatSessions = useMemo(() => {
-    if (!chatSessions) return [];
-
-    return chatSessions.filter(
-      (session) => session.referer === window.location.href
-    );
-  }, [chatSessions, pathname, search]);
-
   // Guards against re-firing the auto-select effect below (e.g. on "back to history").
   const hasAutoSelectedLatestSessionRef = useRef(false);
   useEffect(() => {
@@ -236,14 +228,14 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
       urlChatZUID ||
       isStartingNewChat ||
       isLoadingChatSessions ||
-      !relevantChatSessions.length
+      !chatSessions?.length
     ) {
       return;
     }
 
     hasAutoSelectedLatestSessionRef.current = true;
 
-    const mostRecentSession = [...relevantChatSessions].sort(
+    const mostRecentSession = [...chatSessions].sort(
       (a, b) =>
         new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
     )[0];
@@ -253,7 +245,7 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
     urlChatZUID,
     isStartingNewChat,
     isLoadingChatSessions,
-    relevantChatSessions,
+    chatSessions,
     setUrlChatZUID,
   ]);
 
@@ -275,8 +267,8 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
   const showChatThread =
     Boolean(urlChatZUID) ||
     isStartingNewChat ||
-    (!isLoadingChatSessions && !relevantChatSessions.length);
-  const hasOtherChatSessions = relevantChatSessions.length > 0;
+    (!isLoadingChatSessions && !chatSessions?.length);
+  const hasOtherChatSessions = chatSessions?.length > 0;
 
   const drawerTitle = useMemo(() => {
     if (!showChatThread) {
@@ -304,7 +296,7 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
     }
 
     if (urlChatZUID) {
-      const activeSession = relevantChatSessions.find(
+      const activeSession = chatSessions?.find(
         (session) => session.chatZuid === urlChatZUID
       );
       return activeSession?.title || t("shell.untitledChat");
@@ -324,7 +316,7 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
     modelZUID,
     item,
     urlChatZUID,
-    relevantChatSessions,
+    chatSessions,
     hasOtherChatSessions,
     t,
   ]);
@@ -809,7 +801,7 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
         />
       ) : (
         <ChatHistory
-          sessions={relevantChatSessions}
+          sessions={chatSessions ?? []}
           isLoading={isLoadingChatSessions}
           onSelectSession={handleSelectChatSession}
           onNewChat={handleStartNewChat}
