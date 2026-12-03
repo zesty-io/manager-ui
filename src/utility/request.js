@@ -185,7 +185,7 @@ export function request(url, opts = {}) {
         throw err;
       } else {
         // Network errors (aborts are intentional, no toast)
-        if (err?.name !== "AbortError") {
+        if (err?.name !== "AbortError" && !opts.silent) {
           store.dispatch(notify({ message: err.message, kind: "warn" }));
         }
         return Promise.reject(
