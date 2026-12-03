@@ -1110,20 +1110,17 @@ export const StudioInspectorPanel = ({
     // Keyed on the element id only so in-progress typing isn't clobbered.
   }, [elementKey]);
 
-  // Reflect external changes to media slots — src/poster from the media picker,
-  // an svg's source inlined from its .svg file — into their inputs. A tree
-  // re-emit never moves these values (refreshInspectorSlots preserveValues).
-  const isExternallySeeded = (s: ElementSlot) =>
-    s.key === "src" || s.key === "poster" || s.kind === "markup";
+  // Reflect external changes to media-URL slots (src, poster) — e.g. from the
+  // media picker — into their inputs.
   const mediaSeed = slots
-    .filter(isExternallySeeded)
+    .filter((s) => s.key === "src" || s.key === "poster")
     .map((s) => `${s.key}=${s.value}`)
     .join("|");
   useEffect(() => {
     setValues((prev) => {
       const next = { ...prev };
       slots.forEach((s) => {
-        if (isExternallySeeded(s)) next[s.key] = s.value;
+        if (s.key === "src" || s.key === "poster") next[s.key] = s.value;
       });
       return next;
     });
