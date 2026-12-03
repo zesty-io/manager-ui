@@ -12,6 +12,10 @@ export const session =
 
       // Ensure a promise was returned
       if (result?.then) {
+        // This branch's returned promise is never awaited by anyone (the
+        // original `result`, returned below, is what callers await/catch).
+        // Attach a no-op rejection handler so a rejected `result` doesn't
+        // also surface as a second, unhandled promise rejection here.
         result.then((data) => {
           if (data?.status === 401) {
             const state = store.getState();
@@ -23,7 +27,7 @@ export const session =
 
           // Ensure we continue promise resolution value
           return data;
-        });
+        }, () => {});
       }
 
       // Ensure we continue the promise chain
