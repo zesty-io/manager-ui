@@ -54,14 +54,16 @@ export const isSvgElement = (el: Element) => el.namespaceURI === SVG_NS;
 // parses it: through a <template>, so the HTML parser puts an <svg> in the SVG
 // namespace. Only the first element counts. Null when there is none — not a
 // validation, just nothing to put in the element's place.
-export const parseMarkupElement = (
-  doc: Document,
-  markup: string
-): Element | null => {
-  const template = doc.createElement("template");
+//
+// Always parsed into a fresh inert document, never the manager's own: an
+// element adopted into the live document loads, and an `onerror` in a fetched
+// file would run in the manager's origin. Callers import the result into the
+// (equally inert) parsed template source they are editing.
+export const parseMarkupElement = (markup: string): Element | null => {
+  const inert = document.implementation.createHTMLDocument("");
+  const template = inert.createElement("template");
   template.innerHTML = markup;
-  const parsed = template.content.firstElementChild;
-  return parsed ? doc.importNode(parsed, true) : null;
+  return template.content.firstElementChild;
 };
 
 const isLayoutBreadcrumbItem = (
@@ -1229,8 +1231,16 @@ export const useLayoutReorderState = ({
       // Crossing the svg boundary (img/video → svg, svg → img/video) keeps
       // only the shared attributes and no children: an <img>'s src means
       // nothing on an <svg>, and svg shapes inside an HTML element render as
-      // nothing. Every other swap carries everything over.
-      const crossesSvg = newTag === "svg" || isSvgElement(leaf);
+      // nothing. Every other swap carries everything over. Refused as the
+      // bridge refuses them: anything but img/video on the other side, and
+      // any svg descendant.
+      const fromSvg = isSvgElement(leaf);
+      if (fromSvg && leaf.localName !== "svg") return;
+      const crossesSvg = newTag === "svg" || fromSvg;
+      if (crossesSvg) {
+        const otherTag = fromSvg ? newTag : leaf.localName;
+        if (otherTag !== "img" && otherTag !== "video") return;
+      }
       const swapped =
         newTag === "svg"
           ? doc.createElementNS(SVG_NS, "svg")
@@ -1252,17 +1262,8 @@ export const useLayoutReorderState = ({
   // is copied onto the replacement: the bridge strips both from the markup it
   // shows, and without them the element would lose its address. Markup with no
   // element in it changes nothing.
-  //
-  // `onlyIntoEmptySvg` is for a write that was decided earlier and lands late
-  // (an svg inlined from its file after a fetch): it applies only while the
-  // element is still the empty <svg> a swap left, never over a newer edit.
   const handleLayoutElementMarkupUpdate = useCallback(
-    (
-      codeId: string,
-      layoutId: string,
-      markup: string,
-      options?: { onlyIntoEmptySvg?: boolean }
-    ): boolean => {
+    (codeId: string, layoutId: string, markup: string): boolean => {
       if (!codeId || !layoutId) return false;
 
       const cached = templateSourceByCodeIdRef.current[codeId];
@@ -1273,15 +1274,10 @@ export const useLayoutReorderState = ({
 
       const { doc, root, leaf } = found;
       if (!leaf.parentNode) return false;
-      if (
-        options?.onlyIntoEmptySvg &&
-        (!isSvgElement(leaf) || leaf.childNodes.length > 0)
-      ) {
-        return false;
-      }
 
-      const replacement = parseMarkupElement(doc, markup);
-      if (!replacement) return false;
+      const parsed = parseMarkupElement(markup);
+      if (!parsed) return false;
+      const replacement = doc.importNode(parsed, true);
 
       ["data-layout-id", "data-studio-id"].forEach((name) => {
         const value = leaf.getAttribute(name);
@@ -1293,6 +1289,20 @@ export const useLayoutReorderState = ({
       return true;
     },
     [stageLayoutSourceUpdate]
+  );
+
+  // Whether the element is still the empty <svg> a swap left — what an svg
+  // inlined from its file, landing after a fetch, may fill and nothing else.
+  const isLayoutElementEmptySvg = useCallback(
+    (codeId: string, layoutId: string): boolean => {
+      const cached = templateSourceByCodeIdRef.current[codeId];
+      if (!cached) return false;
+      const found = resolveLayoutLeaf(cached, layoutId);
+      return Boolean(
+        found && isSvgElement(found.leaf) && found.leaf.childNodes.length === 0
+      );
+    },
+    []
   );
 
   // ---------------------------------------------------------------------------
@@ -1535,6 +1545,7 @@ export const useLayoutReorderState = ({
     handleLayoutTextUpdate,
     handleLayoutTagUpdate,
     handleLayoutElementMarkupUpdate,
+    isLayoutElementEmptySvg,
     readLinkWrapper,
     handleLayoutWrapInLink,
     handleLayoutUnwrapLink,

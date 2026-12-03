@@ -863,6 +863,8 @@ describe("Studio Inspector Panel", () => {
   });
 
   it("shows an svg's Source read-only in content mode", () => {
+    // Otherwise its clearSelection can land after the selection below.
+    cy.wait("@resolveItemByPath");
     setStudioMode("content");
     const node = svgNode("code-1", SVG_MARKUP);
     feedTree(node);
@@ -1076,6 +1078,62 @@ describe("Studio Inspector Panel", () => {
         expect(request.body.code).to.contain(inlined);
         expect(request.body.code).not.to.contain("<img");
         expect(request.body.code).not.to.contain("<?xml");
+      });
+    });
+  });
+
+  it("inlines a .svg file without running its event handlers in the manager", () => {
+    setStudioMode("layout");
+    // A failing image, so an `onerror` would fire quickly if the element ever
+    // reached a document that loads.
+    cy.intercept("GET", "https://e2e-svg.zesty.test/broken.png", {
+      statusCode: 404,
+      body: "",
+    }).as("brokenImage");
+    cy.intercept("GET", "https://e2e-svg.zesty.test/handler.svg", {
+      headers: {
+        "content-type": "image/svg+xml",
+        "access-control-allow-origin": "*",
+      },
+      body: '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://e2e-svg.zesty.test/broken.png" onerror="window.__svgPwn=1"></image></svg>',
+      // Lands after the bridge's re-emit below, as a CDN round trip would.
+      delay: 1000,
+    }).as("svgFile");
+    cy.window().then((win) => {
+      delete win.__svgPwn;
+    });
+    cy.apiRequest({
+      url: `${API_ENDPOINTS.devInstance}/web/views?status=dev`,
+    }).then(({ data }) => {
+      const webView = data?.[0];
+      expect(webView?.ZUID).to.exist;
+      cy.intercept("PUT", `/v1/web/views/${webView.ZUID}`).as("updateWebView");
+
+      const src = "https://e2e-svg.zesty.test/handler.svg";
+      seedLayoutElement(
+        webView.ZUID,
+        `<img data-layout-id="1" src="${src}" alt="logo">`,
+        elementNode(webView.ZUID, "img", [
+          attrSlot("src", src),
+          attrSlot("alt", "logo"),
+        ])
+      );
+
+      selectMuiOption("StudioTagSelect", "svg");
+      feedTree(svgNode(webView.ZUID, "<svg></svg>"));
+      cy.wait("@svgFile");
+      // The markup is still inlined — this is not sanitizing.
+      cy.getBySelector("StudioSlotInput-source").should(
+        "contain.value",
+        'onerror="window.__svgPwn=1"'
+      );
+      // A save round trip later, a handler run in the manager would have fired.
+      saveAllViaModal("layout");
+      cy.wait("@updateWebView").then(({ request }) => {
+        expect(request.body.code).to.contain("onerror=");
+      });
+      cy.window().should((win) => {
+        expect(win.__svgPwn, "handler ran in the manager").to.be.undefined;
       });
     });
   });

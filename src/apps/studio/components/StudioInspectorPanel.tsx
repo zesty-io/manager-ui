@@ -1111,13 +1111,8 @@ export const StudioInspectorPanel = ({
   }, [elementKey]);
 
   // Reflect external changes to media slots — src/poster from the media picker,
-  // an svg's source inlined from its old .svg file — into their inputs.
-  //
-  // `slots` only moves here on an explicit updateInspectorSlotValue or a slot
-  // that is new to the element. A tree re-emit, including the bridge echoing
-  // the user's own Source edit back normalized, keeps the panel's slot values
-  // in layout mode (refreshInspectorSlots' preserveValues), so it never
-  // replaces what is being typed.
+  // an svg's source inlined from its .svg file — into their inputs. A tree
+  // re-emit never moves these values (refreshInspectorSlots preserveValues).
   const isExternallySeeded = (s: ElementSlot) =>
     s.key === "src" || s.key === "poster" || s.kind === "markup";
   const mediaSeed = slots

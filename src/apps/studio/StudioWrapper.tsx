@@ -1175,6 +1175,7 @@ export const StudioWrapper = () => {
     handleLayoutTextUpdate,
     handleLayoutTagUpdate,
     handleLayoutElementMarkupUpdate,
+    isLayoutElementEmptySvg,
     readLinkWrapper,
     handleLayoutWrapInLink,
     handleLayoutUnwrapLink,
@@ -2285,17 +2286,20 @@ export const StudioWrapper = () => {
       fetch(svgUrl)
         .then((res) => (res.ok ? res.text() : ""))
         .then((text) => {
-          const svg = parseMarkupElement(document, text);
+          const svg = parseMarkupElement(text);
           if (!svg || !isSvgElement(svg)) return;
-          const markup = svg.outerHTML;
-          // Same key as the swap, so swap and fill are one undo step when
-          // nothing came between them.
-          historyRef.current?.touch(historyKey);
+          // Only into the empty svg the swap left, and not under a Source
+          // edit still in its debounce. Checked before touching history, so a
+          // refused fill leaves the undo steps as they were.
           if (
-            !handleLayoutElementMarkupUpdate(codeId, layoutId, markup, {
-              onlyIntoEmptySvg: true,
-            })
+            pendingPatches.current[`${codeId}::${layoutId}::source`] ||
+            !isLayoutElementEmptySvg(codeId, layoutId)
           ) {
+            return;
+          }
+          const markup = svg.outerHTML;
+          historyRef.current?.touch(historyKey);
+          if (!handleLayoutElementMarkupUpdate(codeId, layoutId, markup)) {
             return;
           }
           postCommandToBridge({
@@ -2310,6 +2314,7 @@ export const StudioWrapper = () => {
     [
       handleLayoutElementMarkupUpdate,
       handleLayoutTagUpdate,
+      isLayoutElementEmptySvg,
       postCommandToBridge,
       inspectorSelection,
       updateInspectorSlotValue,
