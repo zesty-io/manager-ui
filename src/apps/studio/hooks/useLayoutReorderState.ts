@@ -47,7 +47,8 @@ const SVG_SWAP_ATTRS = [
 
 const isSvgElement = (el: Element) => el.namespaceURI === SVG_NS;
 
-// Parsed in an inert document so markup can't run in the manager origin.
+// Parsed in an inert document so markup can't run in the manager origin, via a
+// <template> so an <svg> lands in the SVG namespace.
 const parseMarkupElement = (markup: string): Element | null => {
   const inert = document.implementation.createHTMLDocument("");
   const template = inert.createElement("template");
@@ -1258,6 +1259,9 @@ export const useLayoutReorderState = ({
 
       const { doc, root, leaf } = found;
       if (!leaf.parentNode) return false;
+      // Only an svg root is replaced whole; any other leaf would take the
+      // region around an svg with it.
+      if (!isSvgElement(leaf) || leaf.localName !== "svg") return false;
 
       const parsed = parseMarkupElement(markup);
       if (!parsed) return false;

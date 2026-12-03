@@ -2104,8 +2104,11 @@ export const StudioWrapper = () => {
       // An inline <svg>'s Source replaces the element whole. It is never bound,
       // so none of the connect/preview bookkeeping below applies: the canvas
       // gets the markup as typed and the template write is debounced, the same
-      // split as an attribute.
+      // split as an attribute. It is addressed by layout id, so only an svg
+      // with its own data-layout-id (isSelf) is written; any other address
+      // would replace the element around it.
       if (slot.kind === "markup") {
+        if (!patch.isSelf) return;
         const { codeId, layoutId } = patch;
         historyRef.current?.touch(`markup:${codeId}:${layoutId}`);
         postCommandToBridge({
@@ -2241,6 +2244,9 @@ export const StudioWrapper = () => {
     (newTag: string) => {
       const patch = inspectorSelection?.layoutPatch;
       if (!patch || !patch.codeId || !patch.isSelf) return;
+      // A Source or src edit still in its debounce belongs to the element
+      // before the swap; run it now so it can't land on the swapped one.
+      flushPendingPatches();
       historyRef.current?.touch(`tag:${patch.codeId}:${patch.layoutId}`);
       postCommandToBridge({
         action: "updateElementTag",
@@ -2249,7 +2255,12 @@ export const StudioWrapper = () => {
       });
       handleLayoutTagUpdate(patch.codeId, patch.layoutId, newTag);
     },
-    [handleLayoutTagUpdate, postCommandToBridge, inspectorSelection]
+    [
+      flushPendingPatches,
+      handleLayoutTagUpdate,
+      postCommandToBridge,
+      inspectorSelection,
+    ]
   );
 
   // The element the Link controls act on, when the current selection has any.

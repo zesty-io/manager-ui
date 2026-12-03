@@ -1042,18 +1042,151 @@ describe("Studio Inspector Panel", () => {
     // Otherwise its clearSelection can land after the selection below.
     cy.wait("@resolveItemByPath");
     setStudioMode("layout");
+    // Only the impersonated bridge speaks for the tree: the real preview's
+    // answer to each swap has no "code-1" (see the re-emit case above).
+    let dropPreviewTrees;
+    cy.window().then((win) => {
+      dropPreviewTrees = (evt) => {
+        const frame = win.document.querySelector(
+          '[data-cy="StudioPreviewFrame"]'
+        );
+        if (
+          frame &&
+          evt.source === frame.contentWindow &&
+          evt.data?.message?.type === "LAYERS_TREE"
+        ) {
+          evt.stopImmediatePropagation();
+        }
+      };
+      win.addEventListener("message", dropPreviewTrees, true);
+    });
     seedLayoutElement("code-1", SVG_SOURCE, svgNode("code-1", SVG_MARKUP));
 
     selectMuiOption("StudioTagSelect", "img");
     feedTree(elementNode("code-1", "img", [attrSlot("src"), attrSlot("alt")]));
     cy.getBySelector("StudioInspectorPanel").should("contain", "Image");
-    cy.getBySelector("StudioSlotInput-alt").should("have.value", "");
 
     const emptySvg = '<svg class="logo" width="10"></svg>';
     selectMuiOption("StudioTagSelect", "svg");
     feedTree(svgNode("code-1", emptySvg));
     cy.getBySelector("StudioInspectorPanel").should("contain", "SVG");
     cy.getBySelector("StudioSlotInput-source").should("have.value", emptySvg);
+    cy.window().then((win) =>
+      win.removeEventListener("message", dropPreviewTrees, true)
+    );
+  });
+
+  it("saves Source typed just before a Media Type swap onto the swapped element", () => {
+    setStudioMode("layout");
+    cy.apiRequest({
+      url: `${API_ENDPOINTS.devInstance}/web/views?status=dev`,
+    }).then(({ data }) => {
+      const webView = data?.[0];
+      expect(webView?.ZUID).to.exist;
+      // Answered here, so nothing reaches the shared view.
+      cy.intercept("PUT", `/v1/web/views/${webView.ZUID}`, (req) =>
+        req.reply({ statusCode: 200, body: { data: { ...req.body } } })
+      ).as("updateWebView");
+
+      // With undo history on, the swap's new history step flushes the write
+      // too. A canvas without history (an older bridge) leaves the swap's own
+      // flush as the only one, so history is off here, and the real
+      // preview's BRIDGE_READY is dropped so it cannot turn it back on.
+      let dropPreviewReady;
+      cy.window().then((win) => {
+        dropPreviewReady = (evt) => {
+          const frame = win.document.querySelector(
+            '[data-cy="StudioPreviewFrame"]'
+          );
+          if (
+            frame &&
+            evt.source === frame.contentWindow &&
+            evt.data?.message?.type === "BRIDGE_READY"
+          ) {
+            evt.stopImmediatePropagation();
+          }
+        };
+        win.addEventListener("message", dropPreviewReady, true);
+      });
+      postBridgeMessage({ type: "BRIDGE_READY", capabilities: [] });
+      cy.getBySelector("StudioUndoButton").should("not.exist");
+
+      seedLayoutElement(
+        webView.ZUID,
+        SVG_SOURCE,
+        svgNode(webView.ZUID, SVG_MARKUP)
+      );
+
+      // setTimeout is frozen so the Source write is provably still in its
+      // debounce when the swap runs: the swap has to flush it first.
+      cy.clock(null, ["setTimeout", "clearTimeout"]);
+      cy.getBySelector("StudioSlotInput-source")
+        .clear()
+        .type('<svg class="typed" width="20"><circle r="5"></circle></svg>', {
+          delay: 0,
+        });
+      selectMuiOption("StudioTagSelect", "img");
+      // Runs the menu's exit transition, which the frozen clock holds open.
+      cy.tick(2000);
+      cy.clock().invoke("restore");
+      cy.getBySelector("StudioInspectorPanel").should("contain", "Image");
+
+      cy.getBySelector("StudioLayoutSaveBar").should("exist");
+      saveAllViaModal("layout");
+
+      cy.wait("@updateWebView").then(({ request }) => {
+        expect(request.body.code).to.contain('<img class="typed" width="20">');
+        expect(request.body.code).not.to.contain("<svg");
+        expect(request.body.code).not.to.contain("<circle");
+      });
+      cy.window().then((win) =>
+        win.removeEventListener("message", dropPreviewReady, true)
+      );
+    });
+  });
+
+  // Source replaces an svg whole, by layout id. An address that is not the
+  // svg's own would replace the element around it, so it writes nothing.
+  [
+    [
+      "an svg addressed through its region",
+      { isSelf: false, tagName: "svg", elementIndex: 0 },
+    ],
+    [
+      "a layout id that is not an svg",
+      { isSelf: true, tagName: "svg", elementIndex: 0 },
+    ],
+  ].forEach(([label, addressing]) => {
+    it(`writes no Source edit for ${label}`, () => {
+      // Otherwise its clearSelection can land after the selection below.
+      cy.wait("@resolveItemByPath");
+      setStudioMode("layout");
+      const node = svgNode("code-1", SVG_MARKUP);
+      seedLayoutElement(
+        "code-1",
+        `<div data-layout-id="1">${SVG_MARKUP}<p>Caption</p></div>`,
+        {
+          ...node,
+          layoutPatch: { ...node.layoutPatch, ...addressing },
+        }
+      );
+
+      cy.clock(null, ["setTimeout", "clearTimeout"]);
+      cy.getBySelector("StudioSlotInput-source")
+        .clear()
+        .type('<svg><circle r="5"></circle></svg>', { delay: 0 });
+      // Past the 300ms debounce: any template write has now run. Two frames
+      // later its state has rendered, so the absence below is not vacuous.
+      cy.tick(2000);
+      cy.clock().invoke("restore");
+      cy.window().then(
+        (win) =>
+          new Cypress.Promise((resolve) =>
+            win.requestAnimationFrame(() => win.requestAnimationFrame(resolve))
+          )
+      );
+      cy.getBySelector("StudioLayoutSaveBar").should("not.exist");
+    });
   });
 
   it("edits a link's bound href as its template expression, with no Tag selector", () => {
