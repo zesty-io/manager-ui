@@ -1149,27 +1149,27 @@ describe("Studio Inspector Panel", () => {
   // svg's own would replace the element around it, so it writes nothing.
   [
     [
+      // The region is itself an svg, so the leaf guard would accept it: only
+      // the isSelf check stops the outer svg being replaced.
       "an svg addressed through its region",
+      `<svg data-layout-id="1">${SVG_MARKUP}</svg>`,
       { isSelf: false, tagName: "svg", elementIndex: 0 },
     ],
     [
       "a layout id that is not an svg",
+      `<div data-layout-id="1">${SVG_MARKUP}<p>Caption</p></div>`,
       { isSelf: true, tagName: "svg", elementIndex: 0 },
     ],
-  ].forEach(([label, addressing]) => {
+  ].forEach(([label, source, addressing]) => {
     it(`writes no Source edit for ${label}`, () => {
       // Otherwise its clearSelection can land after the selection below.
       cy.wait("@resolveItemByPath");
       setStudioMode("layout");
       const node = svgNode("code-1", SVG_MARKUP);
-      seedLayoutElement(
-        "code-1",
-        `<div data-layout-id="1">${SVG_MARKUP}<p>Caption</p></div>`,
-        {
-          ...node,
-          layoutPatch: { ...node.layoutPatch, ...addressing },
-        }
-      );
+      seedLayoutElement("code-1", source, {
+        ...node,
+        layoutPatch: { ...node.layoutPatch, ...addressing },
+      });
 
       cy.clock(null, ["setTimeout", "clearTimeout"]);
       cy.getBySelector("StudioSlotInput-source")

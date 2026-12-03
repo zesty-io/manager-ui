@@ -1259,8 +1259,7 @@ export const useLayoutReorderState = ({
 
       const { doc, root, leaf } = found;
       if (!leaf.parentNode) return false;
-      // Only an svg root is replaced whole; any other leaf would take the
-      // region around an svg with it.
+      // Only an svg root is replaced whole, never the region around one.
       if (!isSvgElement(leaf) || leaf.localName !== "svg") return false;
 
       const parsed = parseMarkupElement(markup);
