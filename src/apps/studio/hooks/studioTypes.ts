@@ -19,9 +19,10 @@ export type SelectedElement = {
 // option labels) lives in StudioInspectorPanel, so renaming a field never needs
 // a bridge redeploy.
 export type ElementSlot = {
-  kind: "attribute" | "text";
-  // Stable per-slot id within an element: the attribute name, or "text". Also
-  // the key the panel labels the slot by.
+  // "markup" is an inline <svg>'s whole source (key "source").
+  kind: "attribute" | "text" | "markup";
+  // Stable per-slot id within an element: the attribute name, "text", or
+  // "source" for markup. Also the key the panel labels the slot by.
   key: string;
   // Set for kind === "attribute".
   attr?: string;

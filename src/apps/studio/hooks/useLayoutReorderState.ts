@@ -29,7 +29,32 @@ const SWAPPABLE_TAGS = new Set([
   "footer",
   "main",
   "nav",
+  "svg",
 ]);
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+// Kept across an svg swap; mirrors the bridge's swapSvgElement.
+const SVG_SWAP_ATTRS = [
+  "data-layout-id",
+  "data-studio-id",
+  "id",
+  "class",
+  "style",
+  "width",
+  "height",
+];
+
+const isSvgElement = (el: Element) => el.namespaceURI === SVG_NS;
+
+// Parsed in an inert document so markup can't run in the manager origin, via a
+// <template> so an <svg> lands in the SVG namespace.
+const parseMarkupElement = (markup: string): Element | null => {
+  const inert = document.implementation.createHTMLDocument("");
+  const template = inert.createElement("template");
+  template.innerHTML = markup;
+  return template.content.firstElementChild;
+};
 
 const isLayoutBreadcrumbItem = (
   segment: unknown
@@ -1170,7 +1195,8 @@ export const useLayoutReorderState = ({
   // Change an element's tag in the cached source (e.g. h1 → h2, img → video).
   // Addressed by its own data-layout-id; the replacement carries over every
   // attribute (including data-layout-id / data-studio-id bindings) and its
-  // children so nothing else about the element changes.
+  // children so nothing else about the element changes — except across the
+  // svg boundary, below.
   const handleLayoutTagUpdate = useCallback(
     (codeId: string, layoutId: string, newTag: string) => {
       // Only createElement a tag the panel exposes — never an arbitrary tag.
@@ -1192,14 +1218,62 @@ export const useLayoutReorderState = ({
       ) as HTMLElement | null;
       if (!leaf || !leaf.parentNode) return;
 
-      const swapped = doc.createElement(newTag);
+      // Mirrors the bridge's swapSvgElement: shared attrs only, no children.
+      const fromSvg = isSvgElement(leaf);
+      if (fromSvg && leaf.localName !== "svg") return;
+      const crossesSvg = newTag === "svg" || fromSvg;
+      if (crossesSvg) {
+        const otherTag = fromSvg ? newTag : leaf.localName;
+        if (otherTag !== "img" && otherTag !== "video") return;
+      }
+      const swapped =
+        newTag === "svg"
+          ? doc.createElementNS(SVG_NS, "svg")
+          : doc.createElement(newTag);
       Array.from(leaf.attributes).forEach((attribute) => {
+        if (crossesSvg && !SVG_SWAP_ATTRS.includes(attribute.name)) return;
         swapped.setAttribute(attribute.name, attribute.value);
       });
-      swapped.innerHTML = leaf.innerHTML;
+      if (!crossesSvg) swapped.innerHTML = leaf.innerHTML;
       leaf.parentNode.replaceChild(swapped, leaf);
 
       stageLayoutSourceUpdate(codeId, root.innerHTML);
+    },
+    [stageLayoutSourceUpdate]
+  );
+
+  // Replace an element with the markup typed into its Source slot (an inline
+  // <svg>). Addressed by its own data-layout-id, which — with data-studio-id —
+  // is copied onto the replacement: the bridge strips both from the markup it
+  // shows, and without them the element would lose its address. Markup with no
+  // element in it changes nothing.
+  const handleLayoutElementMarkupUpdate = useCallback(
+    (codeId: string, layoutId: string, markup: string): boolean => {
+      if (!codeId || !layoutId) return false;
+
+      const cached = templateSourceByCodeIdRef.current[codeId];
+      if (!cached) return false;
+
+      const found = resolveLayoutLeaf(cached, layoutId);
+      if (!found) return false;
+
+      const { doc, root, leaf } = found;
+      if (!leaf.parentNode) return false;
+      // Only an svg root is replaced whole, never the region around one.
+      if (!isSvgElement(leaf) || leaf.localName !== "svg") return false;
+
+      const parsed = parseMarkupElement(markup);
+      if (!parsed) return false;
+      const replacement = doc.importNode(parsed, true);
+
+      ["data-layout-id", "data-studio-id"].forEach((name) => {
+        const value = leaf.getAttribute(name);
+        if (value !== null) replacement.setAttribute(name, value);
+      });
+      leaf.parentNode.replaceChild(replacement, leaf);
+
+      stageLayoutSourceUpdate(codeId, root.innerHTML);
+      return true;
     },
     [stageLayoutSourceUpdate]
   );
@@ -1443,6 +1517,7 @@ export const useLayoutReorderState = ({
     handleLayoutElementAttrUpdate,
     handleLayoutTextUpdate,
     handleLayoutTagUpdate,
+    handleLayoutElementMarkupUpdate,
     readLinkWrapper,
     handleLayoutWrapInLink,
     handleLayoutUnwrapLink,

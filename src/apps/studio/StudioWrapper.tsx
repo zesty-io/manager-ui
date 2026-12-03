@@ -345,6 +345,8 @@ export const StudioWrapper = () => {
       tagName?: string;
       elementIndex?: number;
       newTag?: string;
+      // An element's whole replacement markup (updateElementMarkup).
+      markup?: string;
       booleanAttr?: boolean;
       // Which of the element's own text runs to write (updateElementText).
       textIndex?: number;
@@ -1154,6 +1156,7 @@ export const StudioWrapper = () => {
     handleLayoutElementAttrUpdate,
     handleLayoutTextUpdate,
     handleLayoutTagUpdate,
+    handleLayoutElementMarkupUpdate,
     readLinkWrapper,
     handleLayoutWrapInLink,
     handleLayoutUnwrapLink,
@@ -2098,6 +2101,26 @@ export const StudioWrapper = () => {
       // for whether the template may be rewritten.
       if (!slot.layoutEditable) return;
 
+      // An inline <svg>'s Source replaces the element whole. It is never bound,
+      // so none of the connect/preview bookkeeping below applies: the canvas
+      // gets the markup as typed and the template write is debounced, the same
+      // split as an attribute.
+      if (slot.kind === "markup") {
+        // Written by layout id, so only an svg with its own (isSelf) is safe.
+        if (!patch.isSelf) return;
+        const { codeId, layoutId } = patch;
+        historyRef.current?.touch(`markup:${codeId}:${layoutId}`);
+        postCommandToBridge({
+          action: "updateElementMarkup",
+          layoutId,
+          markup: value,
+        });
+        schedulePatch(`${codeId}::${layoutId}::${slot.key}`, codeId, () =>
+          handleLayoutElementMarkupUpdate(codeId, layoutId, value)
+        );
+        return;
+      }
+
       // On connect this is the RESOLVED value to preview in the live DOM; on a
       // plain edit it's undefined (the value IS what's shown). Either way the
       // template saves `value`.
@@ -2200,8 +2223,10 @@ export const StudioWrapper = () => {
       dispatch,
       getContentItems,
       handleLayoutElementAttrUpdate,
+      handleLayoutElementMarkupUpdate,
       handleLayoutTextUpdate,
       modelZUIDByName,
+      postCommandToBridge,
       postSlotPreview,
       resolvePreviewValue,
       schedulePatch,
@@ -2218,6 +2243,8 @@ export const StudioWrapper = () => {
     (newTag: string) => {
       const patch = inspectorSelection?.layoutPatch;
       if (!patch || !patch.codeId || !patch.isSelf) return;
+      // Run debounced edits now, so they land on the pre-swap element.
+      flushPendingPatches();
       historyRef.current?.touch(`tag:${patch.codeId}:${patch.layoutId}`);
       postCommandToBridge({
         action: "updateElementTag",
@@ -2226,7 +2253,12 @@ export const StudioWrapper = () => {
       });
       handleLayoutTagUpdate(patch.codeId, patch.layoutId, newTag);
     },
-    [handleLayoutTagUpdate, postCommandToBridge, inspectorSelection]
+    [
+      flushPendingPatches,
+      handleLayoutTagUpdate,
+      postCommandToBridge,
+      inspectorSelection,
+    ]
   );
 
   // The element the Link controls act on, when the current selection has any.

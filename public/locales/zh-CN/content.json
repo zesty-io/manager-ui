@@ -736,6 +736,7 @@
   "tagNavigation": "导航",
   "tagNone": "无标签",
   "tagSection": "区块",
+  "tagSvg": "SVG",
   "tagText": "文本",
   "unpublished": "已取消发布“{{title}}”",
   "unscheduledVersion": "已取消版本 {{version}} 的排期发布",
