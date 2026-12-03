@@ -468,17 +468,24 @@ export const useStudioSelection = ({
 
   // Patch a single slot's displayed value on the selected element (e.g. after
   // picking a new image `src` from the media library), so the panel reflects
-  // it without waiting for a fresh layers tree.
-  const updateInspectorSlotValue = useCallback((key: string, value: string) => {
-    setInspectorSelection((prev) =>
-      prev
-        ? {
-            ...prev,
-            slots: prev.slots.map((s) => (s.key === key ? { ...s, value } : s)),
-          }
-        : prev
-    );
-  }, []);
+  // it without waiting for a fresh layers tree. `nodeId`, when given, limits
+  // the write to that element: an async writer (an svg inlined from its file)
+  // may land after the user has selected something else.
+  const updateInspectorSlotValue = useCallback(
+    (key: string, value: string, nodeId?: string) => {
+      setInspectorSelection((prev) =>
+        prev && (nodeId === undefined || prev.nodeId === nodeId)
+          ? {
+              ...prev,
+              slots: prev.slots.map((s) =>
+                s.key === key ? { ...s, value } : s
+              ),
+            }
+          : prev
+      );
+    },
+    []
+  );
 
   return {
     selectedElement,

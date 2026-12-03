@@ -776,6 +776,7 @@
   "tagNavigation": "Navegación",
   "tagNone": "Sin etiqueta",
   "tagSection": "Sección",
+  "tagSvg": "SVG",
   "tagText": "Texto",
   "unpublished": "Se ha anulado la publicación de {{title}}",
   "unscheduledVersion": "Se ha cancelado la programación de la versión {{version}}",

@@ -29,7 +29,40 @@ const SWAPPABLE_TAGS = new Set([
   "footer",
   "main",
   "nav",
+  "svg",
 ]);
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+// The only attributes a swap carries across the svg boundary (to or from an
+// inline <svg>). Everything else — src, alt, viewBox, fill — means something
+// on one side only. Mirrors the bridge's updateElementTag, so the canvas and
+// the staged source agree.
+const SVG_SWAP_ATTRS = [
+  "data-layout-id",
+  "data-studio-id",
+  "id",
+  "class",
+  "style",
+  "width",
+  "height",
+];
+
+export const isSvgElement = (el: Element) => el.namespaceURI === SVG_NS;
+
+// The element `markup` describes, parsed as the bridge's updateElementMarkup
+// parses it: through a <template>, so the HTML parser puts an <svg> in the SVG
+// namespace. Only the first element counts. Null when there is none — not a
+// validation, just nothing to put in the element's place.
+export const parseMarkupElement = (
+  doc: Document,
+  markup: string
+): Element | null => {
+  const template = doc.createElement("template");
+  template.innerHTML = markup;
+  const parsed = template.content.firstElementChild;
+  return parsed ? doc.importNode(parsed, true) : null;
+};
 
 const isLayoutBreadcrumbItem = (
   segment: unknown
@@ -1170,7 +1203,8 @@ export const useLayoutReorderState = ({
   // Change an element's tag in the cached source (e.g. h1 → h2, img → video).
   // Addressed by its own data-layout-id; the replacement carries over every
   // attribute (including data-layout-id / data-studio-id bindings) and its
-  // children so nothing else about the element changes.
+  // children so nothing else about the element changes — except across the
+  // svg boundary, below.
   const handleLayoutTagUpdate = useCallback(
     (codeId: string, layoutId: string, newTag: string) => {
       // Only createElement a tag the panel exposes — never an arbitrary tag.
@@ -1192,14 +1226,71 @@ export const useLayoutReorderState = ({
       ) as HTMLElement | null;
       if (!leaf || !leaf.parentNode) return;
 
-      const swapped = doc.createElement(newTag);
+      // Crossing the svg boundary (img/video → svg, svg → img/video) keeps
+      // only the shared attributes and no children: an <img>'s src means
+      // nothing on an <svg>, and svg shapes inside an HTML element render as
+      // nothing. Every other swap carries everything over.
+      const crossesSvg = newTag === "svg" || isSvgElement(leaf);
+      const swapped =
+        newTag === "svg"
+          ? doc.createElementNS(SVG_NS, "svg")
+          : doc.createElement(newTag);
       Array.from(leaf.attributes).forEach((attribute) => {
+        if (crossesSvg && !SVG_SWAP_ATTRS.includes(attribute.name)) return;
         swapped.setAttribute(attribute.name, attribute.value);
       });
-      swapped.innerHTML = leaf.innerHTML;
+      if (!crossesSvg) swapped.innerHTML = leaf.innerHTML;
       leaf.parentNode.replaceChild(swapped, leaf);
 
       stageLayoutSourceUpdate(codeId, root.innerHTML);
+    },
+    [stageLayoutSourceUpdate]
+  );
+
+  // Replace an element with the markup typed into its Source slot (an inline
+  // <svg>). Addressed by its own data-layout-id, which — with data-studio-id —
+  // is copied onto the replacement: the bridge strips both from the markup it
+  // shows, and without them the element would lose its address. Markup with no
+  // element in it changes nothing.
+  //
+  // `onlyIntoEmptySvg` is for a write that was decided earlier and lands late
+  // (an svg inlined from its file after a fetch): it applies only while the
+  // element is still the empty <svg> a swap left, never over a newer edit.
+  const handleLayoutElementMarkupUpdate = useCallback(
+    (
+      codeId: string,
+      layoutId: string,
+      markup: string,
+      options?: { onlyIntoEmptySvg?: boolean }
+    ): boolean => {
+      if (!codeId || !layoutId) return false;
+
+      const cached = templateSourceByCodeIdRef.current[codeId];
+      if (!cached) return false;
+
+      const found = resolveLayoutLeaf(cached, layoutId);
+      if (!found) return false;
+
+      const { doc, root, leaf } = found;
+      if (!leaf.parentNode) return false;
+      if (
+        options?.onlyIntoEmptySvg &&
+        (!isSvgElement(leaf) || leaf.childNodes.length > 0)
+      ) {
+        return false;
+      }
+
+      const replacement = parseMarkupElement(doc, markup);
+      if (!replacement) return false;
+
+      ["data-layout-id", "data-studio-id"].forEach((name) => {
+        const value = leaf.getAttribute(name);
+        if (value !== null) replacement.setAttribute(name, value);
+      });
+      leaf.parentNode.replaceChild(replacement, leaf);
+
+      stageLayoutSourceUpdate(codeId, root.innerHTML);
+      return true;
     },
     [stageLayoutSourceUpdate]
   );
@@ -1443,6 +1534,7 @@ export const useLayoutReorderState = ({
     handleLayoutElementAttrUpdate,
     handleLayoutTextUpdate,
     handleLayoutTagUpdate,
+    handleLayoutElementMarkupUpdate,
     readLinkWrapper,
     handleLayoutWrapInLink,
     handleLayoutUnwrapLink,

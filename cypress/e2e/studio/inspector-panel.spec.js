@@ -127,6 +127,25 @@ describe("Studio Inspector Panel", () => {
       attrSlot("poster"),
     ]);
 
+  // An inline <svg>: one Source slot carrying its whole markup, with the
+  // address attributes already stripped by the bridge.
+  const markupSlot = (markup) => ({
+    kind: "markup",
+    key: "source",
+    isDynamic: false,
+    value: markup,
+    sourceValue: markup,
+    layoutEditable: true,
+    control: "text",
+  });
+
+  const svgNode = (codeId, markup) =>
+    elementNode(codeId, "svg", [markupSlot(markup)]);
+
+  const SVG_MARKUP =
+    '<svg class="logo" width="10" viewBox="0 0 10 10"><path d="M0 0h10v10z"></path></svg>';
+  const SVG_SOURCE = SVG_MARKUP.replace("<svg ", '<svg data-layout-id="1" ');
+
   // A link. Its `href` is bound to a field, so the raw template value is a
   // Parsley expression while the rendered page shows the resolved URL. `target`
   // mirrors the bridge's SUPPORTED_ELEMENTS.a, which exposes both.
@@ -821,6 +840,277 @@ describe("Studio Inspector Panel", () => {
         expect(request.body.code).to.contain("<video");
         expect(request.body.code).to.contain("a.jpg");
         expect(request.body.code).not.to.contain("<img");
+      });
+    });
+  });
+
+  it("opens an svg as SVG, in the Media Type family, with its markup as Source", () => {
+    // Otherwise its clearSelection can land after the selection below.
+    cy.wait("@resolveItemByPath");
+    setStudioMode("layout");
+    const node = svgNode("code-1", SVG_MARKUP);
+    seedLayoutElement("code-1", SVG_SOURCE, node);
+
+    cy.getBySelector("StudioInspectorPanel").should("contain", "SVG");
+    cy.getBySelector("StudioTagSelect").should("have.value", "svg");
+    selectDisplay("StudioTagSelect").should("have.text", "SVG");
+    cy.getBySelector("StudioSlotInput-source")
+      .should("have.value", SVG_MARKUP)
+      .and("not.be.disabled");
+    // Source is code, never a binding: no Connect Item, no Browse.
+    cy.getBySelector("StudioConnectContent-source").should("not.exist");
+    cy.getBySelector("StudioSlotBrowse-source").should("not.exist");
+  });
+
+  it("shows an svg's Source read-only in content mode", () => {
+    setStudioMode("content");
+    const node = svgNode("code-1", SVG_MARKUP);
+    feedTree(node);
+    openPanelFor(node);
+
+    cy.getBySelector("StudioSlotInput-source")
+      .should("have.value", SVG_MARKUP)
+      .and("be.disabled");
+  });
+
+  it("saves markup typed into an svg's Source, keeping its place", () => {
+    setStudioMode("layout");
+    cy.apiRequest({
+      url: `${API_ENDPOINTS.devInstance}/web/views?status=dev`,
+    }).then(({ data }) => {
+      const webView = data?.[0];
+      expect(webView?.ZUID).to.exist;
+      cy.intercept("PUT", `/v1/web/views/${webView.ZUID}`).as("updateWebView");
+
+      seedLayoutElement(
+        webView.ZUID,
+        `<p data-layout-id="0">Before</p>${SVG_SOURCE}<p data-layout-id="2">After</p>`,
+        svgNode(webView.ZUID, SVG_MARKUP)
+      );
+
+      cy.getBySelector("StudioSlotInput-source")
+        .clear()
+        .type(
+          '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="5"></circle></svg>',
+          { delay: 0 }
+        );
+
+      cy.getBySelector("StudioLayoutSaveBar").should("exist");
+      saveAllViaModal("layout");
+
+      cy.wait("@updateWebView").then(({ request }) => {
+        expect(request.body.code).to.contain(
+          '<p>Before</p><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="5"></circle></svg><p>After</p>'
+        );
+        expect(request.body.code).not.to.contain("<path");
+      });
+    });
+  });
+
+  it("keeps typed Source when the bridge re-emits it normalized", () => {
+    // Otherwise its clearSelection can land after the selection below.
+    cy.wait("@resolveItemByPath");
+    setStudioMode("layout");
+    const typed =
+      '<svg viewBox="0 0 4 4"><rect width="4" height="4"/><style>a>b{}</style></svg>';
+    // The real preview's bridge answers each Source write with its own tree,
+    // which has no "code-1" and would close the panel before the echo below
+    // is asserted. Only the impersonated bridge speaks for the tree in this
+    // test: trees posted from the preview frame itself are dropped.
+    let dropPreviewTrees;
+    cy.window().then((win) => {
+      dropPreviewTrees = (evt) => {
+        const frame = win.document.querySelector(
+          '[data-cy="StudioPreviewFrame"]'
+        );
+        if (
+          frame &&
+          evt.source === frame.contentWindow &&
+          evt.data?.message?.type === "LAYERS_TREE"
+        ) {
+          evt.stopImmediatePropagation();
+        }
+      };
+      win.addEventListener("message", dropPreviewTrees, true);
+    });
+    seedLayoutElement("code-1", SVG_SOURCE, svgNode("code-1", SVG_MARKUP));
+
+    cy.getBySelector("StudioSlotInput-source")
+      .clear()
+      .type(typed, { delay: 0, parseSpecialCharSequences: false });
+    // The bridge parses and re-serializes the template, so its echo of the
+    // edit differs from what was typed. A later tree adds a marker row: once
+    // it shows, the echo before it has been applied and its effects have run.
+    const echoed = svgNode(
+      "code-1",
+      '<svg viewBox="0 0 4 4"><rect width="4" height="4"></rect><style>a&gt;b{}</style></svg>'
+    );
+    postBridgeMessage({ type: "LAYERS_TREE", tree: [echoed] });
+    postBridgeMessage({
+      type: "LAYERS_TREE",
+      tree: [
+        echoed,
+        {
+          ...svgNode("code-1", "<svg></svg>"),
+          id: "code-1:echo",
+          layoutId: "9",
+        },
+      ],
+    });
+    cy.get('[data-cy="StudioLayersRow"][data-node-id="code-1:echo"]').should(
+      "exist"
+    );
+    cy.getBySelector("StudioSlotInput-source").should("have.value", typed);
+    cy.window().then((win) =>
+      win.removeEventListener("message", dropPreviewTrees, true)
+    );
+  });
+
+  it("swaps an svg to an img, keeping only the shared attributes and no children", () => {
+    setStudioMode("layout");
+    cy.apiRequest({
+      url: `${API_ENDPOINTS.devInstance}/web/views?status=dev`,
+    }).then(({ data }) => {
+      const webView = data?.[0];
+      expect(webView?.ZUID).to.exist;
+      cy.intercept("PUT", `/v1/web/views/${webView.ZUID}`).as("updateWebView");
+
+      seedLayoutElement(
+        webView.ZUID,
+        SVG_SOURCE,
+        svgNode(webView.ZUID, SVG_MARKUP)
+      );
+
+      selectMuiOption("StudioTagSelect", "img");
+      cy.getBySelector("StudioInspectorPanel").should("contain", "Image");
+
+      cy.getBySelector("StudioLayoutSaveBar").should("exist");
+      saveAllViaModal("layout");
+
+      cy.wait("@updateWebView").then(({ request }) => {
+        expect(request.body.code).to.contain('<img class="logo" width="10">');
+        expect(request.body.code).not.to.contain("<svg");
+        expect(request.body.code).not.to.contain("<path");
+        expect(request.body.code).not.to.contain("viewBox");
+        expect(request.body.code).not.to.contain("src=");
+      });
+    });
+  });
+
+  it("swaps an img to an empty svg, dropping its src and alt", () => {
+    setStudioMode("layout");
+    cy.apiRequest({
+      url: `${API_ENDPOINTS.devInstance}/web/views?status=dev`,
+    }).then(({ data }) => {
+      const webView = data?.[0];
+      expect(webView?.ZUID).to.exist;
+      cy.intercept("PUT", `/v1/web/views/${webView.ZUID}`).as("updateWebView");
+
+      seedLayoutElement(
+        webView.ZUID,
+        `<img data-layout-id="1" src="a.jpg" alt="hero" class="logo">`,
+        imgNode(webView.ZUID)
+      );
+
+      selectMuiOption("StudioTagSelect", "svg");
+      cy.getBySelector("StudioInspectorPanel").should("contain", "SVG");
+
+      cy.getBySelector("StudioLayoutSaveBar").should("exist");
+      saveAllViaModal("layout");
+
+      cy.wait("@updateWebView").then(({ request }) => {
+        expect(request.body.code).to.contain('<svg class="logo"></svg>');
+        expect(request.body.code).not.to.contain("<img");
+        expect(request.body.code).not.to.contain("a.jpg");
+        expect(request.body.code).not.to.contain("hero");
+      });
+    });
+  });
+
+  it("inlines an img's .svg file when it is swapped to an svg", () => {
+    setStudioMode("layout");
+    const svgFile =
+      '<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="4" height="4"></rect></svg>';
+    const inlined =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="4" height="4"></rect></svg>';
+    cy.intercept("GET", "https://e2e-svg.zesty.test/logo.svg*", {
+      headers: {
+        "content-type": "image/svg+xml",
+        "access-control-allow-origin": "*",
+      },
+      body: svgFile,
+      // Lands after the bridge's re-emit below, as a CDN round trip would.
+      delay: 1000,
+    }).as("svgFile");
+    cy.apiRequest({
+      url: `${API_ENDPOINTS.devInstance}/web/views?status=dev`,
+    }).then(({ data }) => {
+      const webView = data?.[0];
+      expect(webView?.ZUID).to.exist;
+      cy.intercept("PUT", `/v1/web/views/${webView.ZUID}`).as("updateWebView");
+
+      const src = "https://e2e-svg.zesty.test/logo.svg?v=2";
+      seedLayoutElement(
+        webView.ZUID,
+        `<img data-layout-id="1" src="${src}" alt="logo">`,
+        elementNode(webView.ZUID, "img", [
+          attrSlot("src", src),
+          attrSlot("alt", "logo"),
+        ])
+      );
+
+      selectMuiOption("StudioTagSelect", "svg");
+      // The bridge re-emits the swapped element with its empty Source.
+      feedTree(svgNode(webView.ZUID, "<svg></svg>"));
+      cy.getBySelector("StudioSlotInput-source").should(
+        "have.value",
+        "<svg></svg>"
+      );
+
+      cy.wait("@svgFile");
+      cy.getBySelector("StudioSlotInput-source").should("have.value", inlined);
+
+      saveAllViaModal("layout");
+
+      cy.wait("@updateWebView").then(({ request }) => {
+        expect(request.body.code).to.contain(inlined);
+        expect(request.body.code).not.to.contain("<img");
+        expect(request.body.code).not.to.contain("<?xml");
+      });
+    });
+  });
+
+  it("leaves the empty svg when an img's .svg file cannot be fetched", () => {
+    setStudioMode("layout");
+    cy.intercept("GET", "https://e2e-svg.zesty.test/missing.svg", {
+      statusCode: 404,
+      headers: { "access-control-allow-origin": "*" },
+      body: "<svg><rect></rect></svg>",
+    }).as("svgFile");
+    cy.apiRequest({
+      url: `${API_ENDPOINTS.devInstance}/web/views?status=dev`,
+    }).then(({ data }) => {
+      const webView = data?.[0];
+      expect(webView?.ZUID).to.exist;
+      cy.intercept("PUT", `/v1/web/views/${webView.ZUID}`).as("updateWebView");
+
+      const src = "https://e2e-svg.zesty.test/missing.svg";
+      seedLayoutElement(
+        webView.ZUID,
+        `<img data-layout-id="1" src="${src}" alt="logo">`,
+        elementNode(webView.ZUID, "img", [
+          attrSlot("src", src),
+          attrSlot("alt", "logo"),
+        ])
+      );
+
+      selectMuiOption("StudioTagSelect", "svg");
+      cy.wait("@svgFile");
+      saveAllViaModal("layout");
+
+      cy.wait("@updateWebView").then(({ request }) => {
+        expect(request.body.code).to.contain("<svg></svg>");
+        expect(request.body.code).not.to.contain("<rect");
       });
     });
   });

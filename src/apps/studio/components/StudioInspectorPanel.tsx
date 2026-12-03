@@ -36,6 +36,7 @@ import { StudioLinkItemDialog } from "./StudioLinkItemDialog";
 export const getTagTitles = (t: TFunction): Record<string, string> => ({
   img: t("shell.tinymceSlashImage"),
   video: t("shell.tinymceSlashVideo"),
+  svg: t("content.tagSvg"),
   // Intentionally absent from TAG_FAMILIES: swapping a link to a div/span would
   // destroy its semantics, so a link gets no Tag selector — just its URL.
   a: t("shell.tinymceSlashLink"),
@@ -72,7 +73,7 @@ const getTagFamilies = (
   // exists so the placeholder shows the same Tag row an <h1> does; it renders
   // read-only, because the placeholder carries no layoutPatch.
   { label: t("shell.headTagLabel"), tags: [NO_TAG, ...TEXT_TAGS] },
-  { label: t("content.mediaTypeLabel"), tags: ["img", "video"] },
+  { label: t("content.mediaTypeLabel"), tags: ["img", "video", "svg"] },
   {
     label: t("shell.headTagLabel"),
     tags: [
@@ -104,9 +105,11 @@ const getTagFamily = (
 // never requires a bridge redeploy.
 // ---------------------------------------------------------------------------
 
-// Keyed by slot key (an attribute name, or "text" for inner content).
+// Keyed by slot key (an attribute name, "text" for inner content, or "source"
+// for an inline <svg>'s markup).
 const getSlotLabels = (t: TFunction): Record<string, string> => ({
   src: t("content.slotLabelSource"),
+  source: t("content.slotLabelSource"),
   alt: t("content.slotLabelAltText"),
   href: t("content.slotLabelUrl"),
   target: t("content.slotLabelOpenInNewTab"),
@@ -589,7 +592,13 @@ const SlotField = ({
   // unconditional.
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
   const dataCy = `StudioSlotInput-${slot.key}`;
-  const multiline = slot.kind === "text";
+  // An inline <svg>'s whole markup, edited as code. Never bindable: no Connect
+  // Item, no Browse.
+  const isMarkup = slot.kind === "markup";
+  const multiline = slot.kind === "text" || isMarkup;
+  const markupInputSx = isMarkup
+    ? { "& .MuiInputBase-input": { fontFamily: "monospace" } }
+    : undefined;
   const isMediaAttr =
     slot.kind === "attribute" &&
     (slot.attr === "src" || slot.attr === "poster");
@@ -694,8 +703,11 @@ const SlotField = ({
             value={value}
             fullWidth
             multiline={multiline}
+            minRows={isMarkup ? 6 : undefined}
+            maxRows={isMarkup ? 16 : undefined}
             disabled
             inputProps={{ "data-cy": dataCy, readOnly: true }}
+            sx={markupInputSx}
           />
         )}
       </Stack>
@@ -762,10 +774,12 @@ const SlotField = ({
             value={value}
             fullWidth
             multiline={multiline}
-            minRows={multiline ? 2 : undefined}
+            minRows={isMarkup ? 6 : multiline ? 2 : undefined}
+            maxRows={isMarkup ? 16 : undefined}
             disabled={!slot.layoutEditable}
             onChange={(evt) => onChangeSlot(slot, evt.target.value)}
             inputProps={{ "data-cy": dataCy }}
+            sx={markupInputSx}
           />
           {isMediaAttr && slot.layoutEditable ? (
             <Button
@@ -1096,17 +1110,25 @@ export const StudioInspectorPanel = ({
     // Keyed on the element id only so in-progress typing isn't clobbered.
   }, [elementKey]);
 
-  // Reflect external changes to media-URL slots (src, poster) — e.g. from the
-  // media picker — into their inputs.
+  // Reflect external changes to media slots — src/poster from the media picker,
+  // an svg's source inlined from its old .svg file — into their inputs.
+  //
+  // `slots` only moves here on an explicit updateInspectorSlotValue or a slot
+  // that is new to the element. A tree re-emit, including the bridge echoing
+  // the user's own Source edit back normalized, keeps the panel's slot values
+  // in layout mode (refreshInspectorSlots' preserveValues), so it never
+  // replaces what is being typed.
+  const isExternallySeeded = (s: ElementSlot) =>
+    s.key === "src" || s.key === "poster" || s.kind === "markup";
   const mediaSeed = slots
-    .filter((s) => s.key === "src" || s.key === "poster")
+    .filter(isExternallySeeded)
     .map((s) => `${s.key}=${s.value}`)
     .join("|");
   useEffect(() => {
     setValues((prev) => {
       const next = { ...prev };
       slots.forEach((s) => {
-        if (s.key === "src" || s.key === "poster") next[s.key] = s.value;
+        if (isExternallySeeded(s)) next[s.key] = s.value;
       });
       return next;
     });

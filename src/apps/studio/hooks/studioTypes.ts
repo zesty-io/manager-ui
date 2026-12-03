@@ -6,11 +6,13 @@ export type SelectedElement = {
   modelZuid?: string;
 };
 
-// A single editable slot on an element shown in the Inspector panel — either
-// an attribute (e.g. an <img> src/alt) or the element's text content (e.g. an
-// <h1>'s inner text). When `isDynamic`, the slot is bound to a content field
-// and carries the zuids needed to open the field editor; otherwise it's a
-// static value read straight off the rendered element. `layoutEditable` marks
+// A single editable slot on an element shown in the Inspector panel — an
+// attribute (e.g. an <img> src/alt), the element's text content (e.g. an
+// <h1>'s inner text), or an inline <svg>'s whole markup ("markup", key
+// "source", ids already stripped by the bridge). When `isDynamic`, the slot
+// is bound to a content field and carries the zuids needed to open the field
+// editor; otherwise it's a static value read straight off the rendered
+// element. `layoutEditable` marks
 // whether the slot can be edited in layout mode (i.e. we can read the template
 // we'd be rewriting).
 //
@@ -19,9 +21,9 @@ export type SelectedElement = {
 // option labels) lives in StudioInspectorPanel, so renaming a field never needs
 // a bridge redeploy.
 export type ElementSlot = {
-  kind: "attribute" | "text";
-  // Stable per-slot id within an element: the attribute name, or "text". Also
-  // the key the panel labels the slot by.
+  kind: "attribute" | "text" | "markup";
+  // Stable per-slot id within an element: the attribute name, "text", or
+  // "source" (markup). Also the key the panel labels the slot by.
   key: string;
   // Set for kind === "attribute".
   attr?: string;
