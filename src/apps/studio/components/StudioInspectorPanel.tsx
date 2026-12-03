@@ -145,6 +145,8 @@ const getBooleanOptions = (slot: ElementSlot, t: TFunction) => {
   ];
 };
 
+const SVG_SWAP_RESET_KEYS = ["source", "src", "alt", "poster"];
+
 // A link's `target` is not a boolean attribute — it holds "_blank" — but the
 // design offers it as a plain Yes/No, so the panel does the translation.
 const NEW_TAB_VALUE = "_blank";
@@ -1225,8 +1227,18 @@ export const StudioInspectorPanel = ({
                   fullWidth
                   disabled={!canChangeTag}
                   onChange={(evt) => {
-                    setTag(evt.target.value);
-                    onChangeTag(evt.target.value);
+                    const newTag = evt.target.value;
+                    // Across the svg boundary the next element's slots start
+                    // empty; drop them so the seed effect fills from its tree.
+                    if ((tag === "svg") !== (newTag === "svg")) {
+                      setValues((prev) => {
+                        const next = { ...prev };
+                        SVG_SWAP_RESET_KEYS.forEach((key) => delete next[key]);
+                        return next;
+                      });
+                    }
+                    setTag(newTag);
+                    onChangeTag(newTag);
                   }}
                   inputProps={{ "data-cy": "StudioTagSelect" }}
                 >

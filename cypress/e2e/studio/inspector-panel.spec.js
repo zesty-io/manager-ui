@@ -882,7 +882,10 @@ describe("Studio Inspector Panel", () => {
     }).then(({ data }) => {
       const webView = data?.[0];
       expect(webView?.ZUID).to.exist;
-      cy.intercept("PUT", `/v1/web/views/${webView.ZUID}`).as("updateWebView");
+      // Answered here, so nothing reaches the shared view.
+      cy.intercept("PUT", `/v1/web/views/${webView.ZUID}`, (req) =>
+        req.reply({ statusCode: 200, body: { data: { ...req.body } } })
+      ).as("updateWebView");
 
       seedLayoutElement(
         webView.ZUID,
@@ -975,7 +978,10 @@ describe("Studio Inspector Panel", () => {
     }).then(({ data }) => {
       const webView = data?.[0];
       expect(webView?.ZUID).to.exist;
-      cy.intercept("PUT", `/v1/web/views/${webView.ZUID}`).as("updateWebView");
+      // Answered here, so nothing reaches the shared view.
+      cy.intercept("PUT", `/v1/web/views/${webView.ZUID}`, (req) =>
+        req.reply({ statusCode: 200, body: { data: { ...req.body } } })
+      ).as("updateWebView");
 
       seedLayoutElement(
         webView.ZUID,
@@ -1006,7 +1012,10 @@ describe("Studio Inspector Panel", () => {
     }).then(({ data }) => {
       const webView = data?.[0];
       expect(webView?.ZUID).to.exist;
-      cy.intercept("PUT", `/v1/web/views/${webView.ZUID}`).as("updateWebView");
+      // Answered here, so nothing reaches the shared view.
+      cy.intercept("PUT", `/v1/web/views/${webView.ZUID}`, (req) =>
+        req.reply({ statusCode: 200, body: { data: { ...req.body } } })
+      ).as("updateWebView");
 
       seedLayoutElement(
         webView.ZUID,
@@ -1027,6 +1036,24 @@ describe("Studio Inspector Panel", () => {
         expect(request.body.code).not.to.contain("hero");
       });
     });
+  });
+
+  it("shows the next element's own values after svg to Image to SVG", () => {
+    // Otherwise its clearSelection can land after the selection below.
+    cy.wait("@resolveItemByPath");
+    setStudioMode("layout");
+    seedLayoutElement("code-1", SVG_SOURCE, svgNode("code-1", SVG_MARKUP));
+
+    selectMuiOption("StudioTagSelect", "img");
+    feedTree(elementNode("code-1", "img", [attrSlot("src"), attrSlot("alt")]));
+    cy.getBySelector("StudioInspectorPanel").should("contain", "Image");
+    cy.getBySelector("StudioSlotInput-alt").should("have.value", "");
+
+    const emptySvg = '<svg class="logo" width="10"></svg>';
+    selectMuiOption("StudioTagSelect", "svg");
+    feedTree(svgNode("code-1", emptySvg));
+    cy.getBySelector("StudioInspectorPanel").should("contain", "SVG");
+    cy.getBySelector("StudioSlotInput-source").should("have.value", emptySvg);
   });
 
   it("edits a link's bound href as its template expression, with no Tag selector", () => {

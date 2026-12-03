@@ -34,10 +34,7 @@ const SWAPPABLE_TAGS = new Set([
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-// The only attributes a swap carries across the svg boundary (to or from an
-// inline <svg>). Everything else — src, alt, viewBox, fill — means something
-// on one side only. Mirrors the bridge's updateElementTag, so the canvas and
-// the staged source agree.
+// Kept across an svg swap; mirrors the bridge's swapSvgElement.
 const SVG_SWAP_ATTRS = [
   "data-layout-id",
   "data-studio-id",
@@ -48,18 +45,10 @@ const SVG_SWAP_ATTRS = [
   "height",
 ];
 
-export const isSvgElement = (el: Element) => el.namespaceURI === SVG_NS;
+const isSvgElement = (el: Element) => el.namespaceURI === SVG_NS;
 
-// The element `markup` describes, parsed as the bridge's updateElementMarkup
-// parses it: through a <template>, so the HTML parser puts an <svg> in the SVG
-// namespace. Only the first element counts. Null when there is none — not a
-// validation, just nothing to put in the element's place.
-//
-// Always parsed into a fresh inert document, never the manager's own: an
-// element adopted into the live document loads, and an `onerror` in the markup
-// would run in the manager's origin. Callers import the result into the
-// (equally inert) parsed template source they are editing.
-export const parseMarkupElement = (markup: string): Element | null => {
+// Parsed in an inert document so markup can't run in the manager origin.
+const parseMarkupElement = (markup: string): Element | null => {
   const inert = document.implementation.createHTMLDocument("");
   const template = inert.createElement("template");
   template.innerHTML = markup;
@@ -1228,12 +1217,7 @@ export const useLayoutReorderState = ({
       ) as HTMLElement | null;
       if (!leaf || !leaf.parentNode) return;
 
-      // Crossing the svg boundary (img/video → svg, svg → img/video) keeps
-      // only the shared attributes and no children: an <img>'s src means
-      // nothing on an <svg>, and svg shapes inside an HTML element render as
-      // nothing. Every other swap carries everything over. Refused as the
-      // bridge refuses them: anything but img/video on the other side, and
-      // any svg descendant.
+      // Mirrors the bridge's swapSvgElement: shared attrs only, no children.
       const fromSvg = isSvgElement(leaf);
       if (fromSvg && leaf.localName !== "svg") return;
       const crossesSvg = newTag === "svg" || fromSvg;
