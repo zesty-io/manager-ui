@@ -56,8 +56,8 @@ export const isSvgElement = (el: Element) => el.namespaceURI === SVG_NS;
 // validation, just nothing to put in the element's place.
 //
 // Always parsed into a fresh inert document, never the manager's own: an
-// element adopted into the live document loads, and an `onerror` in a fetched
-// file would run in the manager's origin. Callers import the result into the
+// element adopted into the live document loads, and an `onerror` in the markup
+// would run in the manager's origin. Callers import the result into the
 // (equally inert) parsed template source they are editing.
 export const parseMarkupElement = (markup: string): Element | null => {
   const inert = document.implementation.createHTMLDocument("");
@@ -1291,20 +1291,6 @@ export const useLayoutReorderState = ({
     [stageLayoutSourceUpdate]
   );
 
-  // Whether the element is still the empty <svg> a swap left — what an svg
-  // inlined from its file, landing after a fetch, may fill and nothing else.
-  const isLayoutElementEmptySvg = useCallback(
-    (codeId: string, layoutId: string): boolean => {
-      const cached = templateSourceByCodeIdRef.current[codeId];
-      if (!cached) return false;
-      const found = resolveLayoutLeaf(cached, layoutId);
-      return Boolean(
-        found && isSvgElement(found.leaf) && found.leaf.childNodes.length === 0
-      );
-    },
-    []
-  );
-
   // ---------------------------------------------------------------------------
   // Link wrapper
   //
@@ -1545,7 +1531,6 @@ export const useLayoutReorderState = ({
     handleLayoutTextUpdate,
     handleLayoutTagUpdate,
     handleLayoutElementMarkupUpdate,
-    isLayoutElementEmptySvg,
     readLinkWrapper,
     handleLayoutWrapInLink,
     handleLayoutUnwrapLink,

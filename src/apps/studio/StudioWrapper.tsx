@@ -66,11 +66,7 @@ import {
   StudioSaveChange,
   StudioSaveChangesModal,
 } from "./components/StudioSaveChangesModal";
-import {
-  isSvgElement,
-  parseMarkupElement,
-  useLayoutReorderState,
-} from "./hooks/useLayoutReorderState";
+import { useLayoutReorderState } from "./hooks/useLayoutReorderState";
 import {
   collectDirtyContentItems,
   useStudioContentSave,
@@ -113,20 +109,6 @@ const REFRESH_FADE_MS = 200;
 // stray comparison like "5 < 6" is still previewed as text.
 const looksLikeHtml = (value: string): boolean =>
   /<\/?[a-z][a-z0-9-]*(\s[^<>]*)?\/?>/i.test(value);
-
-// The absolute http(s) URL of a .svg file, or null. A relative src resolves
-// against the site, not the manager, and a Parsley binding has no file name to
-// read, so neither qualifies. The query and hash are ignored.
-const getSvgFileUrl = (src: string | undefined): string | null => {
-  if (!src) return null;
-  try {
-    const url = new URL(src);
-    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-    return url.pathname.toLowerCase().endsWith(".svg") ? url.href : null;
-  } catch {
-    return null;
-  }
-};
 
 const withCodeIdBreadcrumbRoot = (
   codeId: string,
@@ -1175,7 +1157,6 @@ export const StudioWrapper = () => {
     handleLayoutTextUpdate,
     handleLayoutTagUpdate,
     handleLayoutElementMarkupUpdate,
-    isLayoutElementEmptySvg,
     readLinkWrapper,
     handleLayoutWrapInLink,
     handleLayoutUnwrapLink,
@@ -2260,65 +2241,15 @@ export const StudioWrapper = () => {
     (newTag: string) => {
       const patch = inspectorSelection?.layoutPatch;
       if (!patch || !patch.codeId || !patch.isSelf) return;
-      const { codeId, layoutId } = patch;
-      const historyKey = `tag:${codeId}:${layoutId}`;
-      historyRef.current?.touch(historyKey);
+      historyRef.current?.touch(`tag:${patch.codeId}:${patch.layoutId}`);
       postCommandToBridge({
         action: "updateElementTag",
-        layoutId,
+        layoutId: patch.layoutId,
         newTag,
       });
-      handleLayoutTagUpdate(codeId, layoutId, newTag);
-
-      // An img/video showing a .svg file becomes that svg, inline: the swap
-      // leaves an empty <svg>, and the file's markup is filled in once fetched.
-      // Best effort — a bound src, a relative URL, a CORS refusal or a file
-      // that isn't an svg all leave the empty <svg> as it is, silently.
-      if (newTag !== "svg") return;
-      const svgUrl = getSvgFileUrl(
-        inspectorSelection.slots.find((slot) => slot.key === "src")?.value
-      );
-      if (!svgUrl) return;
-      const nodeId = inspectorSelection.nodeId;
-      // A plain fetch rather than an RTK Query endpoint: this reads a public
-      // media file by its own URL, not a Zesty service, and nothing caches or
-      // shares the result.
-      fetch(svgUrl)
-        .then((res) => (res.ok ? res.text() : ""))
-        .then((text) => {
-          const svg = parseMarkupElement(text);
-          if (!svg || !isSvgElement(svg)) return;
-          // Only into the empty svg the swap left, and not under a Source
-          // edit still in its debounce. Checked before touching history, so a
-          // refused fill leaves the undo steps as they were.
-          if (
-            pendingPatches.current[`${codeId}::${layoutId}::source`] ||
-            !isLayoutElementEmptySvg(codeId, layoutId)
-          ) {
-            return;
-          }
-          const markup = svg.outerHTML;
-          historyRef.current?.touch(historyKey);
-          if (!handleLayoutElementMarkupUpdate(codeId, layoutId, markup)) {
-            return;
-          }
-          postCommandToBridge({
-            action: "updateElementMarkup",
-            layoutId,
-            markup,
-          });
-          updateInspectorSlotValue("source", markup, nodeId);
-        })
-        .catch(() => {});
+      handleLayoutTagUpdate(patch.codeId, patch.layoutId, newTag);
     },
-    [
-      handleLayoutElementMarkupUpdate,
-      handleLayoutTagUpdate,
-      isLayoutElementEmptySvg,
-      postCommandToBridge,
-      inspectorSelection,
-      updateInspectorSlotValue,
-    ]
+    [handleLayoutTagUpdate, postCommandToBridge, inspectorSelection]
   );
 
   // The element the Link controls act on, when the current selection has any.
