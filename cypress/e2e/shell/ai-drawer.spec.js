@@ -17,30 +17,18 @@ describe("AI drawer", () => {
   });
 
   describe.skip("availability", () => {
-    it("only renders the toggle button on the content, code and blocks apps", () => {
-      [
-        "/launchpad",
-        "/schema",
-        "/media",
-        "/leads",
-        "/redirects",
-        "/reports",
-        "/apps",
-        "/settings/instance/general",
-      ].forEach((path) => {
-        cy.visit(path);
-        cy.getBySelector("AIDrawerToggle").should("not.exist");
-      });
+    it("renders the toggle button on every app except Studio", () => {
+      cy.visit("/studio");
+      cy.getBySelector("AIDrawerToggle").should("not.exist");
 
-      // The first supported path opens the drawer; `showAiDrawer` is a global
-      // (not per-page) flag, so every subsequent supported path below should
-      // render it open without clicking the toggle again.
-      cy.visit("/content/6-a1a600-k0b6f0/7-a1be38-1b42ht");
+      cy.visit("/launchpad");
       cy.getBySelector("AIDrawerToggle").should("exist").click();
       cy.getBySelector("AIDrawerEnabled").should("exist");
 
       [
-        "/content/6-a1a600-k0b6f0/7-a1be38-1b42ht/meta",
+        "/schema",
+        "/media",
+        "/content/6-a1a600-k0b6f0/7-a1be38-1b42ht",
         "/code/file/views/11-eb8dec-6nsjbf",
         "/blocks/6-d8b088cc9c-gwk3w7/7-ee94b5e98d-ss015b",
       ].forEach((path) => {
@@ -50,8 +38,10 @@ describe("AI drawer", () => {
       });
     });
 
-    it("hides the drawer on an unsupported app even while the global toggle is still on", () => {
-      cy.visit("/schema");
+    it("hides the drawer on Studio even while the global toggle is still on", () => {
+      cy.visit("/launchpad");
+      cy.getBySelector("AIDrawerToggle").click();
+      cy.visit("/studio");
       cy.getBySelector("AIDrawerToggle").should("not.exist");
       cy.getBySelector("AIDrawerEnabled").should("not.exist");
     });

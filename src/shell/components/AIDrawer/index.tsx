@@ -45,6 +45,7 @@ import {
   isContentMetaPath,
   isBlocksPath,
   isCodeAppPath,
+  isAIDrawerSupportedPath,
 } from "utility/isAIDrawerSupportedPath";
 
 // `altTextPromptLabel` stands in for the server's own English prompt on a
@@ -138,8 +139,7 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
   const isInContentMeta = isContentMetaPath(pathname);
   const isInBlocks = isBlocksPath(pathname);
   const isInCodeApp = isCodeAppPath(pathname);
-  const isEnabled =
-    isInContentApp || isInContentMeta || isInBlocks || isInCodeApp;
+  const isEnabled = isAIDrawerSupportedPath(pathname);
   const user = useSelector((state: AppState) => state.user);
   const { data: roles } = useGetUsersRolesQuery(undefined, {
     skip: !isEnabled,
