@@ -736,7 +736,19 @@ describe("Studio Undo / Redo", () => {
       '<svg viewBox="0 0 10 10"><path d="M0 0h10v10z"></path></svg>';
     const newSvg =
       '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="5"></circle></svg>';
-    // Loading the page item clears the selection; let it land first.
+    // Resolving the page clears the selection (updateItemByPath's onApplied,
+    // when the path search answers); let it land first. Read off resource
+    // timing: indexSeededPage's glob never matches, since `q` holds slashes.
+    cy.window().should((win) => {
+      const answered = win.performance
+        .getEntriesByType("resource")
+        .some(
+          (entry) =>
+            entry.name.includes("/search/items?") &&
+            entry.name.includes("field=path")
+        );
+      expect(answered, "path search answered").to.eq(true);
+    });
     waitForPageHydrated();
     bridgeReady(["history"]);
     cy.getBySelector("StudioModeToggleOption-layout")

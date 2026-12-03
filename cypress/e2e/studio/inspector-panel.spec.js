@@ -1101,13 +1101,17 @@ describe("Studio Inspector Panel", () => {
     }).as("svgFile");
     cy.window().then((win) => {
       delete win.__svgPwn;
+      delete win.__svgCanary;
     });
     cy.apiRequest({
       url: `${API_ENDPOINTS.devInstance}/web/views?status=dev`,
     }).then(({ data }) => {
       const webView = data?.[0];
       expect(webView?.ZUID).to.exist;
-      cy.intercept("PUT", `/v1/web/views/${webView.ZUID}`).as("updateWebView");
+      // Answered here: this payload must never reach the shared view.
+      cy.intercept("PUT", `/v1/web/views/${webView.ZUID}`, (req) =>
+        req.reply({ statusCode: 200, body: { data: { ...req.body } } })
+      ).as("updateWebView");
 
       const src = "https://e2e-svg.zesty.test/handler.svg";
       seedLayoutElement(
@@ -1127,11 +1131,18 @@ describe("Studio Inspector Panel", () => {
         "contain.value",
         'onerror="window.__svgPwn=1"'
       );
-      // A save round trip later, a handler run in the manager would have fired.
       saveAllViaModal("layout");
       cy.wait("@updateWebView").then(({ request }) => {
         expect(request.body.code).to.contain("onerror=");
       });
+      // Ordering: a twin of the payload, built in the manager's document only
+      // after the fill, errors on the same URL; once it has, the payload's
+      // handler would have run too, had it ever reached that document.
+      cy.window().then((win) => {
+        win.document.createElement("div").innerHTML =
+          '<svg><image href="https://e2e-svg.zesty.test/broken.png" onerror="window.__svgCanary=1"></image></svg>';
+      });
+      cy.window().its("__svgCanary").should("eq", 1);
       cy.window().should((win) => {
         expect(win.__svgPwn, "handler ran in the manager").to.be.undefined;
       });

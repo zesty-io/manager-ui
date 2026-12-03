@@ -21,8 +21,8 @@ export type SelectedElement = {
 export type ElementSlot = {
   // "markup" is an inline <svg>'s whole source (key "source").
   kind: "attribute" | "text" | "markup";
-  // Stable per-slot id within an element: the attribute name, or "text". Also
-  // the key the panel labels the slot by.
+  // Stable per-slot id within an element: the attribute name, "text", or
+  // "source" for markup. Also the key the panel labels the slot by.
   key: string;
   // Set for kind === "attribute".
   attr?: string;
