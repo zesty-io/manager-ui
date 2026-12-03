@@ -1,0 +1,43 @@
+{
+  "model": {
+    "label": "Studio Navigation Block",
+    "metaTitle": "Studio Navigation Block",
+    "type": "block",
+    "listed": true
+  },
+  "fields": [
+    {
+      "contentModelZUID": "",
+      "datatype": "text",
+      "name": "title",
+      "label": "title",
+      "sort": 1,
+      "required": false,
+      "relatedModelZUID": null,
+      "relatedFieldZUID": null,
+      "settings": {
+        "list": true
+      }
+    }
+  ],
+  "items": [
+    {
+      "web": {
+        "metaLinkText": "Nav Variant Second",
+        "metaTitle": "Nav Variant Second"
+      },
+      "data": {
+        "title": "Listed second"
+      }
+    },
+    {
+      "web": {
+        "metaLinkText": "Nav Variant First",
+        "metaTitle": "Nav Variant First"
+      },
+      "data": {
+        "title": "Listed first"
+      }
+    }
+  ]
+}

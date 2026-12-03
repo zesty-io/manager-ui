@@ -1,0 +1,79 @@
+{
+  "model": {
+    "label": "Studio Navigation Pages",
+    "metaTitle": "Studio Navigation Pages",
+    "type": "pageset",
+    "listed": true
+  },
+  "view": "fixtures/studio.html",
+  "fields": [
+    {
+      "contentModelZUID": "",
+      "datatype": "text",
+      "name": "title",
+      "label": "title",
+      "sort": 1,
+      "required": false,
+      "relatedModelZUID": null,
+      "relatedFieldZUID": null,
+      "settings": {
+        "list": true
+      }
+    },
+    {
+      "contentModelZUID": "",
+      "datatype": "textarea",
+      "name": "body",
+      "label": "body",
+      "sort": 2,
+      "required": false,
+      "relatedModelZUID": null,
+      "relatedFieldZUID": null,
+      "settings": {
+        "list": true
+      }
+    }
+  ],
+  "items": [
+    {
+      "web": {
+        "metaLinkText": "Nav Alpha",
+        "metaTitle": "Nav Alpha"
+      },
+      "data": {
+        "title": "Nav Alpha",
+        "body": "Listed third"
+      }
+    },
+    {
+      "web": {
+        "metaLinkText": "Nav Bravo",
+        "metaTitle": "Nav Bravo"
+      },
+      "data": {
+        "title": "Nav Bravo",
+        "body": "Listed first"
+      }
+    },
+    {
+      "web": {
+        "metaLinkText": "Nav Charlie",
+        "metaTitle": "Nav Charlie"
+      },
+      "data": {
+        "title": "Nav Charlie",
+        "body": "Listed second"
+      }
+    },
+    {
+      "web": {
+        "metaLinkText": "Nav Delta",
+        "metaTitle": "Nav Delta"
+      },
+      "data": {
+        "title": "Nav Delta",
+        "body": "No saved date, listed last"
+      }
+    }
+  ]
+}

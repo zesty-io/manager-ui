@@ -7,6 +7,7 @@ import {
   Dialog,
   Modal,
   Paper,
+  Typography,
 } from "@mui/material";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -40,11 +41,21 @@ import {
   resolveItemByPath,
 } from "./utils/pathResolver";
 import {
+  useGetContentModelItemsQuery,
+  useGetContentModelsQuery,
+  useGetLangsQuery,
   useGetWebViewsQuery,
   usePublishWebViewMutation,
   useUpdateWebViewMutation,
 } from "shell/services/instance";
 import { StudioHeader } from "./components/StudioHeader";
+import { StudioNavigation } from "./components/StudioNavigation";
+import {
+  StudioNavigationTarget,
+  getModelNavigationTarget,
+  getNavigationItems,
+  isNavigableModel,
+} from "./utils/navigationItems";
 import { StudioFeedbackModal } from "./components/StudioFeedbackModal";
 import { StudioPreview } from "./components/StudioPreview";
 import { StudioSidePanel } from "./components/StudioSidePanel";
@@ -278,6 +289,16 @@ export const StudioWrapper = () => {
     () => normalizePath(rawPathParam || "/"),
     [rawPathParam]
   );
+  // A block variant has no path, so it is addressed by its own params and
+  // rendered preview-only. A model with no items to show keeps just `?model=`.
+  // Neither has a `?path=`, which would otherwise resolve to the homepage.
+  const blockModelParam = searchParams.get("block") || "";
+  const variantParam = searchParams.get("variant") || "";
+  const emptyModelParam = searchParams.get("model") || "";
+  const isBlockPreview = !!blockModelParam && !!variantParam;
+  const isEmptyModel = !isBlockPreview && !!emptyModelParam;
+  const isPageMode = !isBlockPreview && !isEmptyModel;
+  const { data: contentModels } = useGetContentModelsQuery();
 
   const instance = useSelector((state: AppState) => state.instance);
   const previewLock = useSelector((state: AppState) =>
@@ -420,6 +441,11 @@ export const StudioWrapper = () => {
     () => findItemByPath(normalizedPathParam, contentItems),
     [contentItems, normalizedPathParam]
   );
+  // The template dropdown marks the homepage's model with a home icon.
+  const homeModelZUID = useMemo(
+    () => findItemByPath("/", contentItems)?.meta?.contentModelZUID ?? "",
+    [contentItems]
+  );
 
   const [pageItemZUID, setPageItemZUID] = useState("");
   const [pageModelZUID, setPageModelZUID] = useState("");
@@ -454,10 +480,94 @@ export const StudioWrapper = () => {
     normalizedPathParam || pageItem?.web?.path || "/"
   );
 
-  const iframeSrc = useMemo(
-    () => buildIframeSrc(previewPath),
-    [buildIframeSrc, previewPath]
+  // A block variant renders its fragment as a full page. No `studio=bridge`:
+  // Studio does not edit blocks, so nothing on the canvas talks back. No
+  // `version` either, which renders the latest.
+  const buildBlockIframeSrc = useCallback(
+    (modelName: string, variantZUID: string) => {
+      if (!modelName) return "about:blank";
+      const instanceHash = instance?.randomHashID ?? "";
+      const queryParams = new URLSearchParams({
+        variant: variantZUID,
+        preview: "global",
+      });
+      if (previewLock) {
+        queryParams.set("zpw", previewLock.value);
+      }
+      return `${CONFIG.URL_PREVIEW_PROTOCOL}${instanceHash}${
+        CONFIG.URL_PREVIEW
+      }/-/block/${encodeURIComponent(modelName)}.html?${queryParams}`;
+    },
+    [instance?.randomHashID, previewLock]
   );
+
+  const blockModel = contentModels?.find(
+    (model) => model.ZUID === blockModelParam && model.type === "block"
+  );
+  const blockModelName = blockModel?.name ?? "";
+  const { currentData: blockVariants } = useGetContentModelItemsQuery(
+    { modelZUID: blockModelParam },
+    { skip: !isBlockPreview }
+  );
+  const emptyModel = contentModels?.find(
+    (model) => model.ZUID === emptyModelParam
+  );
+  const navigableEmptyModel =
+    emptyModel && isNavigableModel(emptyModel) ? emptyModel : null;
+  const { data: languages, isError: isLangsError } = useGetLangsQuery({});
+  const { currentData: emptyModelItems, isError: isEmptyModelItemsError } =
+    useGetContentModelItemsQuery(
+      { modelZUID: emptyModelParam },
+      { skip: !isEmptyModel || !navigableEmptyModel }
+    );
+  const emptyModelTarget = useMemo(() => {
+    if (!navigableEmptyModel || !emptyModelItems) return null;
+    // Without languages (still loading) wait; if they failed, filter on none,
+    // as the dropdown does.
+    if (!languages && !isLangsError) return null;
+    const defaultLangID = languages?.find((lang) => lang.default)?.ID ?? null;
+    return getModelNavigationTarget(
+      navigableEmptyModel,
+      getNavigationItems(
+        emptyModelItems,
+        navigableEmptyModel.type,
+        defaultLangID,
+        defaultLangID
+      )
+    );
+  }, [emptyModelItems, isLangsError, languages, navigableEmptyModel]);
+  // Set when the redirect below could not leave `?model=`.
+  const [emptyModelRedirectFailed, setEmptyModelRedirectFailed] =
+    useState(false);
+  useEffect(() => {
+    setEmptyModelRedirectFailed(false);
+  }, [emptyModelParam]);
+
+  // A deleted block or variant, or a hand-edited URL.
+  const isBlockMissing =
+    isBlockPreview &&
+    ((!!contentModels && !blockModel) ||
+      (!!blockVariants &&
+        !blockVariants.some((variant) => variant.meta.ZUID === variantParam)));
+
+  const iframeSrc = useMemo(() => {
+    if (isEmptyModel || isBlockMissing) {
+      return "about:blank";
+    }
+    if (isBlockPreview) {
+      return buildBlockIframeSrc(blockModelName, variantParam);
+    }
+    return buildIframeSrc(previewPath);
+  }, [
+    blockModelName,
+    buildBlockIframeSrc,
+    buildIframeSrc,
+    isBlockMissing,
+    isBlockPreview,
+    isEmptyModel,
+    previewPath,
+    variantParam,
+  ]);
   const [isNavigating, setIsNavigating] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const refreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -479,6 +589,11 @@ export const StudioWrapper = () => {
     ? t("content.studioPreviewOnly")
     : panelTitle;
 
+  // Read after an await: a block or empty model picked while a page was still
+  // resolving must not be overwritten by that page.
+  const isPageModeRef = useRef(isPageMode);
+  isPageModeRef.current = isPageMode;
+
   const updateItemByPath = useCallback(
     async (path: string, options?: { onApplied?: () => void }) => {
       const { onApplied } = options ?? {};
@@ -489,6 +604,7 @@ export const StudioWrapper = () => {
       });
 
       const applyResolved = () => {
+        if (!isPageModeRef.current) return;
         if (resolved?.meta?.ZUID && resolved?.meta?.contentModelZUID) {
           const normalized = normalizePath(path || "/");
           onApplied?.();
@@ -508,6 +624,7 @@ export const StudioWrapper = () => {
   );
 
   useEffect(() => {
+    if (!isPageMode) return;
     if (
       !resolvedFromCache?.meta?.ZUID ||
       !resolvedFromCache?.meta?.contentModelZUID
@@ -529,39 +646,50 @@ export const StudioWrapper = () => {
   }, [
     clearLayoutSelection,
     clearSelection,
+    isPageMode,
     pageItemZUID,
     pageModelZUID,
     resolvedFromCache,
     unresolvedPath,
   ]);
 
+  const postPathChange = useCallback((normalized: string) => {
+    if (window.parent && window.parent !== window) {
+      // When Studio itself is embedded, notify the outer parent window so it
+      // can stay in sync with the active preview path.
+      window.parent.postMessage(
+        {
+          source: "zesty-studio-host",
+          message: {
+            type: "PATH_CHANGE",
+            location: {
+              path: normalized,
+              search: window.location.search,
+              hash: window.location.hash,
+              href: window.location.href,
+            },
+          },
+        },
+        "*"
+      );
+    }
+  }, []);
+
+  // The path a dropdown switch is waiting to land on. PATH_CHANGE is posted
+  // once the URL holds it, not before, since the Prompt may cancel the switch.
+  const pendingPathChangeRef = useRef<string | null>(null);
+
   const updateStudioUrl = useCallback(
     (path: string) => {
       if (!location.pathname.startsWith("/studio")) return;
       const normalized = normalizePath(path || "/");
+      // This call announces its own path; a cancelled dropdown switch to the
+      // same path must not announce it again.
+      pendingPathChangeRef.current = null;
       history.replace(`/studio?path=${normalized}`);
-
-      if (window.parent && window.parent !== window) {
-        // When Studio itself is embedded, notify the outer parent window so it
-        // can stay in sync with the active preview path.
-        window.parent.postMessage(
-          {
-            source: "zesty-studio-host",
-            message: {
-              type: "PATH_CHANGE",
-              location: {
-                path: normalized,
-                search: window.location.search,
-                hash: window.location.hash,
-                href: window.location.href,
-              },
-            },
-          },
-          "*"
-        );
-      }
+      postPathChange(normalized);
     },
-    [history, location.pathname]
+    [history, location.pathname, postPathChange]
   );
 
   const handleEditInManager = useCallback(() => {
@@ -1609,6 +1737,11 @@ export const StudioWrapper = () => {
 
   const lastResolvedPathRef = useRef<string | null>(null);
   useEffect(() => {
+    if (!isPageMode) {
+      // Forget the last page, so navigating back to it resolves it again.
+      lastResolvedPathRef.current = null;
+      return;
+    }
     if (!normalizedPathParam) return;
     if (lastResolvedPathRef.current === normalizedPathParam) return;
     lastResolvedPathRef.current = normalizedPathParam;
@@ -1616,7 +1749,85 @@ export const StudioWrapper = () => {
     setIsNavigating(true);
     setPreviewPath(normalized);
     updateItemByPath(normalized, { onApplied: clearSelection });
-  }, [normalizedPathParam, updateItemByPath, clearSelection]);
+  }, [isPageMode, normalizedPathParam, updateItemByPath, clearSelection]);
+
+  // The template and item dropdowns navigate through the URL, never by setting
+  // state directly, so the unsaved-edits Prompt can block the switch before
+  // anything changes, and a reload lands on the same view.
+  // Keyed on the URL, not the path: leaving a block for the homepage keeps
+  // `normalizedPathParam` at "/".
+  useEffect(() => {
+    const pendingPath = pendingPathChangeRef.current;
+    if (!pendingPath) return;
+    // Any landing settles it: the awaited path is announced, and a switch the
+    // Prompt cancelled is dropped once something else lands instead.
+    pendingPathChangeRef.current = null;
+    if (isPageMode && pendingPath === normalizedPathParam) {
+      postPathChange(normalizedPathParam);
+    }
+    // Deliberately only location.search: this runs once per landing.
+  }, [location.search]);
+
+  const handleStudioNavigate = useCallback(
+    (target: StudioNavigationTarget) => {
+      if (!location.pathname.startsWith("/studio")) return false;
+      let nextUrl: string;
+      if (target.kind === "path") {
+        const normalized = normalizePath(target.path);
+        pendingPathChangeRef.current = normalized;
+        nextUrl = `/studio?path=${normalized}`;
+      } else {
+        pendingPathChangeRef.current = null;
+        const params =
+          target.kind === "block"
+            ? new URLSearchParams({
+                block: target.modelZUID,
+                variant: target.itemZUID,
+              })
+            : new URLSearchParams({ model: target.modelZUID });
+        nextUrl = `/studio?${params}`;
+      }
+      const searchBefore = history.location.search;
+      if (nextUrl === `/studio${searchBefore}`) {
+        pendingPathChangeRef.current = null;
+        return false;
+      }
+      // Without a pending-edits Prompt the replace lands synchronously; with
+      // one, the location only changes once the user confirms, so the
+      // awaited path stays recorded for the effect above.
+      history.replace(nextUrl);
+      return history.location.search !== searchBefore;
+    },
+    [history, location.pathname]
+  );
+
+  // A `?model=` whose model has items goes to them, as a template pick would.
+  // Not while other edits are unsaved: the Prompt would hold it with nothing
+  // on screen to explain why.
+  useEffect(() => {
+    if (!isEmptyModel || !emptyModelTarget) return;
+    if (emptyModelTarget.kind === "empty") return;
+    if (hasPendingContentChanges) return;
+    if (!handleStudioNavigate(emptyModelTarget)) {
+      setEmptyModelRedirectFailed(true);
+    }
+  }, [
+    emptyModelTarget,
+    handleStudioNavigate,
+    hasPendingContentChanges,
+    isEmptyModel,
+  ]);
+
+  // Settled empty: the model's items loaded and none qualify, the model is
+  // unknown (or not a page or block) once models have loaded, or its items
+  // exist but the redirect to them is not happening.
+  const showEmptyModel =
+    isEmptyModel &&
+    ((!!contentModels && !navigableEmptyModel) ||
+      isEmptyModelItemsError ||
+      emptyModelTarget?.kind === "empty" ||
+      (!!emptyModelTarget &&
+        (hasPendingContentChanges || emptyModelRedirectFailed)));
 
   const requestClearSelection = useCallback(() => {
     clearSelection();
@@ -2535,6 +2746,42 @@ export const StudioWrapper = () => {
     // An AI turn's step closes once its render is on the canvas.
     studioHistory.endStep();
   };
+
+  // Entering a block variant or an empty model leaves the page behind: there
+  // is no item to edit and no bridge on the canvas, so drop the page, its
+  // selection, its layers tree and its undo history.
+  const nonPageViewKey = isPageMode
+    ? null
+    : `${blockModelParam}:${variantParam}:${emptyModelParam}`;
+  const lastNonPageViewRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (lastNonPageViewRef.current === nonPageViewKey) return;
+    lastNonPageViewRef.current = nonPageViewKey;
+    if (!nonPageViewKey) return;
+    clearSelection();
+    clearLayoutSelection();
+    setPageItemZUID("");
+    setPageModelZUID("");
+    setUnresolvedPath(false);
+    setHistoryEnabled(false);
+    studioHistory.reset(false);
+    resetLayersTree();
+    setIsNavigating(false);
+  }, [
+    clearLayoutSelection,
+    clearSelection,
+    nonPageViewKey,
+    resetLayersTree,
+    studioHistory,
+  ]);
+
+  // A block's src waits on its model's name, so the spinner follows the src
+  // rather than the URL; the frame's load clears it.
+  useEffect(() => {
+    if (isBlockPreview && iframeSrc !== "about:blank") {
+      setIsNavigating(true);
+    }
+  }, [iframeSrc, isBlockPreview]);
   const handleBeforeAiReplyApplied = useCallback(
     () => historyRef.current?.beginStep("ai"),
     []
@@ -2767,12 +3014,42 @@ export const StudioWrapper = () => {
             pageModelZUID={pageModelZUID}
             pageItemZUID={pageItemZUID}
             unresolvedPath={unresolvedPath}
+            isPreviewOnly={!isPageMode}
+            navigationSlot={
+              // A path with no CMS item keeps the last page's ZUIDs, so the
+              // dropdowns show nothing for it rather than that page.
+              <StudioNavigation
+                currentModelZUID={
+                  isBlockPreview
+                    ? blockModelParam
+                    : isEmptyModel
+                    ? emptyModelParam
+                    : unresolvedPath
+                    ? ""
+                    : pageModelZUID
+                }
+                currentItemZUID={
+                  isBlockPreview
+                    ? variantParam
+                    : isPageMode && !unresolvedPath
+                    ? pageItemZUID
+                    : ""
+                }
+                pageLangID={
+                  isPageMode && typeof pageItem?.meta?.langID === "number"
+                    ? pageItem.meta.langID
+                    : undefined
+                }
+                homeModelZUID={homeModelZUID}
+                onNavigate={handleStudioNavigate}
+              />
+            }
             logoSrc={contentOneLogoOnly}
-            showAiButton={canUseAi}
+            showAiButton={canUseAi && isPageMode}
             isAiPanelOpen={showAiPanel}
             onToggleAiPanel={handleToggleAiPanel}
             onFeedbackClick={() => setShowFeedbackModal(true)}
-            showHistoryControls={historyEnabled}
+            showHistoryControls={historyEnabled && isPageMode}
             canUndo={studioHistory.canUndo}
             canRedo={studioHistory.canRedo}
             onUndo={studioHistory.undo}
@@ -2805,14 +3082,45 @@ export const StudioWrapper = () => {
                 disabled={isAiPreviewing}
               />
             </ResizableContainer>
-            <Box display="flex" flexDirection="column" flex="1" minWidth={0}>
+            <Box
+              display="flex"
+              flexDirection="column"
+              flex="1"
+              minWidth={0}
+              position="relative"
+            >
+              {showEmptyModel || isBlockMissing ? (
+                <Box
+                  data-cy={
+                    showEmptyModel
+                      ? "StudioNavigationEmpty"
+                      : "StudioBlockNotFound"
+                  }
+                  sx={{
+                    position: "absolute",
+                    inset: 0,
+                    zIndex: 5,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    p: 3,
+                    bgcolor: "grey.50",
+                  }}
+                >
+                  <Typography variant="body2" color="text.secondary">
+                    {showEmptyModel
+                      ? t("content.studioNavigationNoItems")
+                      : t("content.studioBlockNotFound")}
+                  </Typography>
+                </Box>
+              ) : null}
               {isAiPreviewing && aiPreview ? (
                 <StudioAIPreview preview={aiPreview} />
               ) : null}
               <StudioPreview
                 iframeRef={iframeRef}
                 iframeSrc={iframeSrc}
-                isNavigating={isNavigating}
+                isNavigating={isNavigating || (isEmptyModel && !showEmptyModel)}
                 isBusy={
                   isRefreshing ||
                   studioSaving ||
@@ -2837,7 +3145,28 @@ export const StudioWrapper = () => {
                 }
               />
             </Box>
-            {showAiPanel ? (
+            {!isPageMode ? (
+              // Nothing on the canvas is editable: a block variant is
+              // preview-only, and an empty model renders nothing.
+              <StudioEmptyPanel
+                title={
+                  isBlockPreview
+                    ? t("content.studioPreviewOnly")
+                    : contentModels?.find(
+                        (model) => model.ZUID === emptyModelParam
+                      )?.label || t("content.studioPreviewOnly")
+                }
+                message={
+                  isBlockPreview
+                    ? t("content.studioBlockPreviewOnly")
+                    : showEmptyModel
+                    ? t("content.studioNavigationNoItems")
+                    : ""
+                }
+                drawerWidth={drawerWidth}
+                logoSrc={contentOneLogo}
+              />
+            ) : showAiPanel ? (
               <StudioAIPanel
                 onClose={() => setIsAiPanelOpen(false)}
                 pageModelZUID={pageModelZUID}
@@ -3048,7 +3377,9 @@ export const StudioWrapper = () => {
         email={userEmail}
         instanceName={instance?.name}
         instanceZUID={instance?.ZUID}
-        activePage={previewPath}
+        activePage={
+          isPageMode ? previewPath : `${location.pathname}${location.search}`
+        }
         mode={interactionMode}
       />
       {imageEditState && (
