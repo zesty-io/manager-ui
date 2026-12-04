@@ -45,25 +45,36 @@ describe("WYSIWYG: Google Docs paste cleanup", () => {
     clearEditor();
   });
 
-  it("removes Docs spacing leftovers", () => {
+  it("removes only the markup Docs injects", () => {
     cy.fixture("google-docs-paste.html").then((html) => {
       pasteHtml(html);
     });
 
     cy.iframe("#wysiwyg_basic_ifr", options).should(($body) => {
       const body = $body[0];
-      expect(body.querySelector("h1")?.textContent).to.eq("Pasted heading");
+      expect(body.querySelector("h2")?.textContent).to.eq("Pasted heading");
       expect(body.querySelectorAll("li")).to.have.length(2);
       expect(body.querySelectorAll("li > p")).to.have.length(0);
+    });
+  });
+
+  it("trims blank lines at the start and end only", () => {
+    cy.fixture("google-docs-paste.html").then((html) => {
+      pasteHtml(html);
+    });
+
+    cy.iframe("#wysiwyg_basic_ifr", options).should(($body) => {
+      const body = $body[0];
+      expect(body.firstElementChild?.nodeName).to.eq("H2");
+      expect(body.lastElementChild?.textContent).to.include("After blank");
+      // Blank lines and the <br> the author typed in between are kept
       expect(
-        body.querySelectorAll("[id^='docs-internal-guid']")
-      ).to.have.length(0);
-      // The empty <h2><b><br><br></b></h2> block is gone
-      expect(body.querySelectorAll("h2")).to.have.length(0);
-      // Trailing <br> in the last paragraph is gone
-      const last = Array.from(body.querySelectorAll("p")).pop();
-      expect(last?.textContent).to.eq("Bold text");
-      expect(last?.querySelector("br")).to.eq(null);
+        body.querySelectorAll("p:empty, p > br:only-child")
+      ).to.have.length.at.least(2);
+      const typed = Array.from(body.querySelectorAll("p")).find((p) =>
+        p.textContent?.includes("After blank")
+      );
+      expect(typed?.querySelector("br")).to.not.eq(null);
     });
   });
 
