@@ -84,8 +84,6 @@ const cleanGoogleDocsPaste = (root: HTMLElement) => {
 tinymce.PluginManager.add("googleDocsPaste", (editor) => {
   let isGoogleDocsPaste = false;
 
-  // Check the raw clipboard HTML: Chrome's paste filtering can drop the guid
-  // before PastePostProcess runs
   editor.on("PastePreProcess", (evt) => {
     isGoogleDocsPaste = evt.content.includes(GUID_PREFIX);
   });

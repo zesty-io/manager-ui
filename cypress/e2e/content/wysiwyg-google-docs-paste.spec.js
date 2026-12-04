@@ -78,11 +78,30 @@ describe("WYSIWYG: Google Docs paste cleanup", () => {
     });
   });
 
-  it("leaves non-Docs pastes alone", () => {
-    pasteHtml("<ul><li><p>Plain item</p></li></ul>");
+  it("keeps edge blocks that look blank but hold content", () => {
+    cy.fixture("google-docs-paste-keep-content.html").then((html) => {
+      pasteHtml(html);
+    });
 
     cy.iframe("#wysiwyg_basic_ifr", options).should(($body) => {
-      expect($body[0].querySelectorAll("li > p")).to.have.length(1);
+      const body = $body[0];
+      // An image-only first block and a linked-image-only last block are content
+      expect(body.firstElementChild?.nodeName).to.eq("H2");
+      expect(body.firstElementChild?.querySelector("img")).to.not.eq(null);
+      expect(body.lastElementChild?.querySelector("a > img")).to.not.eq(null);
+      // Formatting tags with text, and <p> outside a <li>, are untouched
+      expect(body.querySelector("p > b")?.textContent).to.eq("Bold only");
+      expect(body.querySelectorAll("p")).to.have.length(3);
+    });
+  });
+
+  it("leaves pastes without the Docs guid alone", () => {
+    cy.fixture("google-docs-paste.html").then((html) => {
+      pasteHtml(html.replace("docs-internal-guid-", "not-docs-"));
+    });
+
+    cy.iframe("#wysiwyg_basic_ifr", options).should(($body) => {
+      expect($body[0].querySelectorAll("li > p")).to.have.length(2);
     });
   });
 });
