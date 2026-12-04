@@ -104,4 +104,14 @@ describe("WYSIWYG: Google Docs paste cleanup", () => {
       expect($body[0].querySelectorAll("li > p")).to.have.length(2);
     });
   });
+
+  it("leaves pastes that only mention the guid in text alone", () => {
+    pasteHtml(
+      "<p>Ticket #docs-internal-guid-9999 filed</p><ul><li><p>Alpha</p></li></ul>"
+    );
+
+    cy.iframe("#wysiwyg_basic_ifr", options).should(($body) => {
+      expect($body[0].querySelectorAll("li > p")).to.have.length(1);
+    });
+  });
 });

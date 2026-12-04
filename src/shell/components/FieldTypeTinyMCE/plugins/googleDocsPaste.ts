@@ -1,7 +1,7 @@
 import tinymce from "tinymce/tinymce";
 
-// Docs tags pasted content with this id, which is how we know it came from Docs
-const GUID_PREFIX = "docs-internal-guid-";
+// Google Docs tags its pastes with this id; match the attribute, not bare text
+const GUID_ATTR = /\sid=["']docs-internal-guid-/;
 
 // Tags a blank line can be made of. An <img>, <a>, <table>, etc. makes it content.
 const BLANK_LINE_TAGS = new Set([
@@ -85,7 +85,7 @@ tinymce.PluginManager.add("googleDocsPaste", (editor) => {
   let isGoogleDocsPaste = false;
 
   editor.on("PastePreProcess", (evt) => {
-    isGoogleDocsPaste = evt.content.includes(GUID_PREFIX);
+    isGoogleDocsPaste = GUID_ATTR.test(evt.content);
   });
 
   editor.on("PastePostProcess", (evt) => {
