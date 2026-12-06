@@ -43,7 +43,7 @@ export type ThunkResult<T, X extends object = {}> =
   | RequestFailure
   | ValidationFailure;
 
-type ApiResponse<T> = { data: T; status: number } & Record<string, any>;
+type ApiResponse<T> = { data: T; status: number } & Record<string, unknown>;
 
 /**
  * Builds the success result from what `request()` resolved.
