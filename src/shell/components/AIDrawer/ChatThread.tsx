@@ -31,7 +31,6 @@ import { Link as RouterLink } from "react-router-dom";
 import {
   ArrowForward,
   ArrowUpwardRounded,
-  AutoFixHighRounded,
   ChevronRightRounded,
 } from "@mui/icons-material";
 import SettingsRoundedIcon from "@mui/icons-material/SettingsRounded";
@@ -40,7 +39,7 @@ import LanguageRoundedIcon from "@mui/icons-material/LanguageRounded";
 import { enqueueAction } from "../../../engine/queue";
 import { useGetLangsMappingQuery } from "../../services/instance";
 import { AnimatedText } from "./AnimatedText";
-import { GeneratedImage } from "./GeneratedImage";
+import { GeneratedValue } from "./GeneratedValue";
 import { PromptComposer, PromptComposerHandle } from "./PromptComposer";
 import { useUpdatePromptApprovalStatusMutation } from "../../services/mcp";
 import { useApplySetValue } from "./useApplySetValue";
@@ -178,8 +177,11 @@ export type ChatThreadProps = {
   hideAutoApply?: boolean;
   // Shows Apply on this entry even while auto-apply is on.
   manualApplyFor?: (response: ChatResponse) => boolean;
-  // Replaces the drawer's Apply, which approves the prompt on the server.
-  onManualApply?: (response: ChatResponse, promptZUID: string) => void;
+  // Content under a SET_VALUE reply, supplied by the host.
+  renderGeneratedValueFooter?: (
+    response: Extract<ChatResponse, { type: "SET_VALUE" }>,
+    promptZUID: string
+  ) => ReactNode;
   placeholder?: string;
   // Shows an alt-text chip under each generated image. `prompt` is the turn
   // that asked for the image.
@@ -209,7 +211,7 @@ export const ChatThread = ({
   scrollContainerRef,
   hideAutoApply = false,
   manualApplyFor,
-  onManualApply,
+  renderGeneratedValueFooter,
   placeholder,
   onGenerateAltText,
 }: ChatThreadProps) => {
@@ -463,96 +465,19 @@ export const ChatThread = ({
                     );
                   }
 
-                  const showApply =
-                    response.type === "SET_VALUE" &&
-                    response.payload.refKey !== GENERATED_IMAGE_REF_KEY &&
-                    (!autoApply || !!manualApplyFor?.(response));
-
                   return (
-                    <Box
+                    <GeneratedValue
                       key={`${promptZUID}-${responseIndex}`}
-                      sx={{
-                        maxWidth: response.payload?.value?.startsWith("3-")
-                          ? "unset"
-                          : 160,
-                      }}
-                    >
-                      {response.payload.refKey && (
-                        <Typography
-                          variant="body3"
-                          fontWeight={600}
-                          color="text.disabled"
-                          sx={{
-                            mb: 1.25,
-                          }}
-                        >
-                          {response.payload.refKey}
-                        </Typography>
-                      )}
-                      {response.payload?.value?.startsWith("3-") ? (
-                        <GeneratedImage src={response.payload.value} />
-                      ) : (
-                        <AnimatedText
-                          key={`${promptZUID}-${responseIndex}`}
-                          text={response.payload.value}
-                          animate={shouldAnimate && !isInCodeApp}
-                          onGrow={() => scrollToEnd(scrollContainerRef.current)}
-                        />
-                      )}
-                      {showApply && response.type === "SET_VALUE" && (
-                        <Button
-                          data-cy="AIDrawerSetValue"
-                          variant="contained"
-                          sx={{ mt: 1.25 }}
-                          disabled={response.approval === "1"}
-                          onClick={() => {
-                            if (onManualApply) {
-                              onManualApply(response, promptZUID);
-                              return;
-                            }
-                            if (!urlChatZUID) return;
-                            // Stays applicable when the ref is not on the page.
-                            if (
-                              !applySetValue(
-                                response.payload.refKey,
-                                response.payload.value
-                              )
-                            ) {
-                              return;
-                            }
-
-                            updatePromptApprovalStatus({
-                              chatZUID: urlChatZUID,
-                              promptZUID,
-                              approval: "1",
-                            });
-                            // Optimistically mark only this response as approved
-                            // (not every SET_VALUE response for the prompt) so
-                            // applying one field doesn't silently disable Apply
-                            // on the prompt's other generated fields.
-                            // `prev` may no longer have this key if the chat
-                            // session was switched or cleared before this applies.
-                            setResponses((prev) => {
-                              const promptResponses = prev[promptZUID];
-                              if (!promptResponses) return prev;
-
-                              return {
-                                ...prev,
-                                [promptZUID]: promptResponses.map(
-                                  (promptResponse) =>
-                                    promptResponse === response
-                                      ? { ...promptResponse, approval: "1" }
-                                      : promptResponse
-                                ),
-                              };
-                            });
-                          }}
-                          startIcon={<AutoFixHighRounded fontSize="small" />}
-                        >
-                          {t("shell.applyAiSuggestion")}
-                        </Button>
-                      )}
-                    </Box>
+                      refKey={response.payload.refKey}
+                      value={response.payload.value}
+                      animate={shouldAnimate && !isInCodeApp}
+                      onGrow={() => scrollToEnd(scrollContainerRef.current)}
+                      footer={
+                        response.type === "SET_VALUE"
+                          ? renderGeneratedValueFooter?.(response, promptZUID)
+                          : undefined
+                      }
+                    />
                   );
                 });
                 if (!onGenerateAltText) return turn;

@@ -1,5 +1,6 @@
-import { Box, Drawer, IconButton, Typography } from "@mui/material";
+import { Box, Button, Drawer, IconButton, Typography } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
+import { AutoFixHighRounded } from "@mui/icons-material";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { shallowEqual, useSelector } from "react-redux";
@@ -443,6 +444,25 @@ const StudioAIChat = ({
     );
   }, [imageFieldNames, imageFieldValues, manualApplyFor, responses]);
 
+  const renderGeneratedValueFooter = useCallback(
+    (response: Extract<ChatResponse, { type: "SET_VALUE" }>) =>
+      manualApplyFor(response) ? (
+        <Button
+          data-cy="AIDrawerSetValue"
+          variant="contained"
+          sx={{ mt: 1.25 }}
+          disabled={response.approval === "1"}
+          onClick={() => handleManualApply(response)}
+          startIcon={<AutoFixHighRounded fontSize="small" />}
+        >
+          {t("shell.applyAiSuggestion")}
+        </Button>
+      ) : (
+        <></>
+      ),
+    [handleManualApply, manualApplyFor, t]
+  );
+
   const sendTurn = useCallback(
     (prompt: string, body: Record<string, unknown>, images?: PromptImage[]) => {
       const turnZUID = `turn-${++turnSeq}`;
@@ -571,7 +591,7 @@ const StudioAIChat = ({
       setAutoApply={() => {}}
       hideAutoApply
       manualApplyFor={manualApplyFor}
-      onManualApply={handleManualApply}
+      renderGeneratedValueFooter={renderGeneratedValueFooter}
       isInCodeApp={false}
       isLoading={isLoading || isGeneratingAltText}
       isLoadingChatSessionLog={false}
