@@ -211,6 +211,7 @@ try {
       // A failed read (e.g. "Failed to read large IndexedDB value") boots
       // the app as if the cache were empty.
       console.error("IndexedDB:get:error", err);
+      Sentry.captureException(err);
       return [];
     })
     .then(([languages, selectedLang, nav, models, fields, content, ui]) => {
