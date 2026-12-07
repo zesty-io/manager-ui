@@ -89,7 +89,7 @@ export function CreateRelease({ isContentSubpage }) {
           required
           error={!!error}
           helperText={error}
-          FormHelperTextProps={{ "data-cy": "release-name-error" }}
+          slotProps={{ formHelperText: { "data-cy": "release-name-error" } }}
         />
         <FieldTypeText
           data-cy="release-desc"

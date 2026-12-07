@@ -1,13 +1,29 @@
 describe("Release", () => {
   it("shows an error when the release name is empty", () => {
     cy.visit("/release/create");
-    cy.get("[data-cy=release-name]").should("exist");
+    cy.getBySelector("release-name").should("exist");
 
-    cy.get("[data-cy=release-createBtn]").click();
+    cy.getBySelector("release-createBtn").click();
 
-    cy.get("[data-cy=release-name-error]")
+    cy.getBySelector("release-name-error")
       .should("be.visible")
       .and("have.text", "Missing required release name");
+  });
+
+  it("shows the API error when creating the release fails", () => {
+    cy.intercept("POST", "/v1/releases", {
+      statusCode: 400,
+      body: { error: "Release name already exists" },
+    }).as("createRelease");
+
+    cy.visit("/release/create");
+    cy.getBySelector("release-name").type(`Title - ${Date.now()}`);
+    cy.getBySelector("release-createBtn").click();
+    cy.wait("@createRelease");
+
+    cy.getBySelector("release-name-error")
+      .should("be.visible")
+      .and("not.be.empty");
   });
 
   it("create release", () => {
