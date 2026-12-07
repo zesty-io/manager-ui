@@ -87,7 +87,9 @@ export function CreateRelease({ isContentSubpage }) {
           value={name}
           onChange={(evt) => setName(evt.target.value)}
           required
-          error={error}
+          error={!!error}
+          helperText={error}
+          FormHelperTextProps={{ "data-cy": "release-name-error" }}
         />
         <FieldTypeText
           data-cy="release-desc"

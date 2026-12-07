@@ -1,4 +1,15 @@
 describe("Release", () => {
+  it("shows an error when the release name is empty", () => {
+    cy.visit("/release/create");
+    cy.get("[data-cy=release-name]").should("exist");
+
+    cy.get("[data-cy=release-createBtn]").click();
+
+    cy.get("[data-cy=release-name-error]")
+      .should("be.visible")
+      .and("have.text", "Missing required release name");
+  });
+
   it("create release", () => {
     cy.visit("/release/create");
     // Releases may load from IndexedDB cache — wait for UI instead of network
