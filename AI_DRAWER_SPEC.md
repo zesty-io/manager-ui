@@ -22,7 +22,7 @@ Make the main AI drawer (`src/shell/components/AIDrawer/`) usable everywhere, no
 - Chat history shows all sessions regardless of the current page.
 - The open session stays on screen across pages until the user closes it (back-to-history or clear-chat) or starts a new session.
 - The main drawer has no Apply button and no auto-apply toggle. Replies are never auto-applied.
-- Replies gain an `instructions` property telling the user what to do with the response. It renders in the main drawer only, in the same chat bubble as the response, as plain text on a new line after it.
+- Replies gain an `instruction` property telling the user what to do with the response. It renders in the main drawer only, in the same chat bubble as the response, as plain text on a new line after it.
 - Studio's AI panel keeps its current behavior, including its Apply button.
 
 ## Background: how the drawer worked before this change
@@ -42,10 +42,10 @@ This describes the code as it was before the change list. The change list is the
 
 1. **Don't fork `ChatThread`.** The composer, attachments, settings, suggestion and alt-text chips, loading state and scrolling are shared. The hosts differ only in what sits under a `SET_VALUE` reply.
 2. **Extract the `SET_VALUE` row** into `AIDrawer/GeneratedValue.tsx` (refKey label, value or `GeneratedImage`, footer slot).
-3. **One slot prop on `ChatThread`:** `renderGeneratedValueFooter?: (response, promptZUID) => ReactNode`. Each host supplies its own footer.
+3. **One slot prop on `ChatThread`:** `renderGeneratedValueFooter?: (response, promptZUID) => ReactNode`, which only Studio uses (its Apply button). Instructions are not a slot: `ChatThread` renders them itself behind a `showInstructions` boolean.
    - Studio's footer is its existing Apply button.
-   - The main drawer's footer is `payload.instructions` as plain text on a new line.
-4. **`instructions?: string`** is added to the `SET_VALUE` payload in `ChatResponse` and carried through `parseResponse.ts`. Studio shares `toChatResponses`, so it receives the field and ignores it. The text comes from the server, so it is not translated.
+   - The main drawer has no footer slot; it passes `showInstructions` (step 5).
+4. **`instruction?: string`** (singular, per the backend) is added to `ChatResponse` beside `payload`, and carried through `parseResponse.ts`. Studio shares `toChatResponses`, so it receives the field and ignores it. The text comes from the server, so it is not translated.
 5. **One stored session key,** `ai-drawer-chatZUID`. It is cleared only by the existing back-to-history and clear-chat actions, and replaced when a new session starts. No fallback to the latest session.
 6. **The topbar `Brain` button stays as is** (no open state, new icon or tooltip). It already hides on Studio via `isAIDrawerSupportedPath`.
 
@@ -58,8 +58,11 @@ This describes the code as it was before the change list. The change list is the
   - Studio's footer is the existing button, unchanged: `data-cy="AIDrawerSetValue"`, `variant="contained"`, `mt: 1.25`, `startIcon` `AutoFixHighRounded`, label `t("shell.applyAiSuggestion")`, `disabled={response.approval === "1"}`, `onClick` calling `handleManualApply(response)`. Render it only where `manualApplyFor(response)` is true, which is when Studio's Apply shows today.
   - Remove the old Apply button and `showApply` from `ChatThread`. The main drawer shows no footer until step 5.
   - Check: Studio Apply looks and behaves as before.
-- [ ] **4. Add `instructions` to the `SET_VALUE` type and `parseResponse.ts`.** Add `instructions?: string` to the payload type. In `toChatResponse`, keep it when it is a string and drop it otherwise, so a bad value can't reach the render. Existing replies without it must parse as before.
-- [ ] **5. Main drawer footer.** In `AIDrawer/index.tsx`, pass `renderGeneratedValueFooter` that returns the `instructions` as plain text on a new line (`Typography variant="body2"`, a `data-cy`, `mt: 1.25`) when the response is a `SET_VALUE` with `instructions`, and nothing otherwise.
+- [x] **4. Add `instruction` to `ChatResponse` and `parseResponse.ts`.** The backend sends a singular `instruction` string as a sibling of `payload` on the action entry (not inside it, confirmed against real replies), on `SET_VALUE` and `NAVIGATE`. It is on the shared `ChatResponse` wrapper next to `approval`. `toChatResponse` keeps it only when it is a non-empty string and drops it otherwise. Existing replies without it parse as before.
+- [x] **5. Main drawer instruction rendering.** `ChatThread` takes a `showInstructions` boolean (the main drawer passes it, Studio doesn't) and renders `response.instruction` itself in an `AnimatedText` (wrapped in a `Box` with `data-cy="AIDrawerInstruction"`), using its own `shouldAnimate` and `scrollToEnd` so the thread follows the typing. Two places, nothing when absent:
+  - `SET_VALUE`: directly under the value, before any footer slot output, inside `GeneratedValue`'s `footer` (`mt: 1.25`).
+  - `NAVIGATE`: above the Navigate button (the "Block generated" text is the preceding `SYSTEM_OUTPUT` entry), in a column `Box` with `mb: 1.25`. Studio's `NAVIGATE` is unchanged.
+  - Open: the instruction types in parallel with the response text, not after it. Options are a look-ahead merge into the preceding `SYSTEM_OUTPUT` (block flow) or sequencing consecutive `AnimatedText`s; both are deferred.
 - [ ] **6. Remove the dead Apply-only props from `ChatThread`:** `manualApplyFor`, `onManualApply`, `updatePromptApprovalStatus`, `urlChatZUID`, `setResponses`, plus its `useApplySetValue` and `useUpdatePromptApprovalStatusMutation` imports and the `applySetValue` call. Update both call sites: `AIDrawer/index.tsx` (still keeps its own `setResponses`, `updatePromptApprovalStatus` and `applySetValue` until step 7) and `StudioAIPanel.tsx` (drop `urlChatZUID`, `updatePromptApprovalStatus` and its hook, which was never called). `manualApplyFor` and `handleManualApply` stay in Studio.
 - [ ] **7. Remove the auto-apply toggle and state.**
   - `ChatThread`: drop `autoApply`, `setAutoApply`, `hideAutoApply`, the switch block in the settings `Collapse`, and the now-unused MUI imports (`FormControlLabel`, `FormGroup`, `Switch`).
@@ -77,6 +80,20 @@ This describes the code as it was before the change list. The change list is the
   - Unskip the availability `describe` once it runs.
   - Run `cypress/e2e/studio/studio-undo-redo.spec.js`, which clicks `AIDrawerSetValue` in Studio. It should pass unchanged.
 - [ ] **13. Run `npm run lint` and `npx tsc --noEmit`** before merge.
+
+## Open questions
+
+Not decided yet; don't build these without an answer.
+
+1. **How should instructions animate?** Currently the instruction types out in an `AnimatedText`, in parallel with the response text (nothing sequences them), and `ChatThread` scrolls with it.
+   - Should it animate at all, or appear instantly once the response is in?
+   - If it animates, should it start only after the main response has finished typing, or in parallel with it?
+   - Options if "after": a look-ahead merge into the preceding `SYSTEM_OUTPUT` for the block flow (instruction types in the same bubble), or general sequencing of consecutive `AnimatedText`s (a step state machine in `ChatThread`, opt-in so Studio is unchanged). The first is small and block-only; the second also covers `SET_VALUE` and the Navigate button timing but is a behavior change to the whole chat.
+2. **Should instructions use the same `maxWidth` as the response text?** `GeneratedValue` caps text values at 160px (unset for images). Instructions are uncapped for now.
+
+## To revisit
+
+- **`SYSTEM_OUTPUT` instructions.** The backend says `SYSTEM_OUTPUT` carries no instruction (mattezra, 2026-12-07), so nothing renders for it. Still open with the team: prompts sent outside a content item come back as `SYSTEM_OUTPUT`, so they would show no instructions. Waiting on bobakzahedi (asked 2026-12-07, followed up 2026-12-08). If it changes, the parser already keeps a string `instruction` on any entry; only a render path is missing.
 
 ## Notes
 
