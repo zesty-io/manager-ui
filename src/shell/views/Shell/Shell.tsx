@@ -271,7 +271,6 @@ export default memo(function Shell() {
                   <AIDrawer
                     open={showAiDrawer}
                     onClose={() => setShowAiDrawer(false)}
-                    key={pathname}
                   />
                 )}
               </Box>

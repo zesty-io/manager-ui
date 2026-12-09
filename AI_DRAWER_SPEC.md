@@ -72,7 +72,7 @@ This describes the code as it was before the change list. The change list is the
 - [x] **8. One stored session key.** Replace the per-path `chatStorageKey` template with the constant `ai-drawer-chatZUID` in `useLocalStorage`.
 - [x] **9. Delete the auto-select-latest logic:** the effect (~lines 218-250), `hasAutoSelectedLatestSessionRef`, its reset-on-`pathname` effect, and the `hasAutoSelectedLatestSessionRef.current = true` lines in `handleClearChat` and `handleBackToHistory`. No first-load fallback.
 - [x] **10. Stale stored ID.** If the stored ID is not in the sessions list, or its log fails to load, start a new chat instead of showing a broken thread. Old per-path keys are orphaned; ignore them.
-- [ ] **11. Drop `key={pathname}` on `<AIDrawer>` in `Shell.tsx`** so the open thread isn't remounted on every navigation. Check what else relies on the remount (for example `isStartingNewChat` and the in-flight request refs) and that Studio still hides the drawer.
+- [x] **11. Drop `key={pathname}` on `<AIDrawer>` in `Shell.tsx`** so the open thread isn't remounted on every navigation. Check what else relies on the remount (for example `isStartingNewChat` and the in-flight request refs) and that Studio still hides the drawer.
 - [ ] **12. Cypress.** Do this after all code changes.
   - Rewrite `cypress/e2e/shell/ai-drawer.spec.js`, which clicks `AIDrawerSetValue` and toggles `AIDrawerAutoApplyToggle`.
   - The availability `describe` is still `describe.skip`.
