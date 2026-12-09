@@ -1,0 +1,14 @@
+{
+  "_comment": "Gzip (-9) byte limits per group for the production build; enforced by ci/scripts/bundle_size.js (npm run check:bundle-size). Set 2026-12-09 at ~+10% over the post-#4523 build (tiny groups get a few KB of floor). Raise a limit only in a PR that explains why.",
+  "gzip": {
+    "main": 532480,
+    "vendors": 2750000,
+    "runtime": 4096,
+    "activePreview": 16384,
+    "workers": 1700000,
+    "other": 8192,
+    "css": 16384,
+    "initialJs": 3280000,
+    "totalJs": 5000000
+  }
+}

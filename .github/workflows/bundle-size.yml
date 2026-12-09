@@ -1,0 +1,98 @@
+name: bundle-size
+
+# Builds the production bundle and enforces bundle-budget.json (see ci/scripts/bundle_size.js).
+#
+# DO NOT merge this into ci.yaml. ci.yaml's workflow-level concurrency group
+# (manager-ui-e2e-dev-instance, queue: max) would hold this check behind every
+# other PR's e2e run. This needs no dev instance, so it runs immediately.
+#
+# Pushes to dev upload a `bundle-stats` artifact; PR runs download the newest one
+# as the baseline for the "Δ vs dev" column.
+on:
+  pull_request:
+    branches: [dev, beta, stable, master]
+  push:
+    branches: [dev]
+
+concurrency:
+  group: bundle-size-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+  actions: read
+
+jobs:
+  bundle-size:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v4
+      - name: Install Dependencies
+        uses: ./.github/actions/install-deps
+
+      # Best effort: a missing baseline only empties the Δ column.
+      - name: Download dev baseline
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          run_id=$(gh run list --repo "$REPO" --workflow bundle-size.yml --branch dev \
+            --event push --status success -L 1 --json databaseId --jq '.[0].databaseId' || true)
+          if [ -n "$run_id" ]; then
+            gh run download "$run_id" --repo "$REPO" --name bundle-stats --dir baseline || true
+          fi
+          if [ -f baseline/bundle-stats.json ]; then
+            echo "BUNDLE_BASELINE=baseline/bundle-stats.json" >> "$GITHUB_ENV"
+          else
+            echo "No dev baseline found; skipping the delta column."
+          fi
+
+      # build:prod runs `check:bundle-size` after webpack, which fails this step when
+      # over budget. No SENTRY_AUTH_TOKEN on purpose: PR builds must not upload
+      # source maps or create Sentry releases.
+      - name: Build and check bundle size
+        run: npm run build:prod
+
+      - name: Comment on PR
+        if: always() && github.event_name == 'pull_request' && hashFiles('.bundle-size/bundle-size.md') != ''
+        # Fork PRs get a read-only token; the check result and run summary still apply.
+        continue-on-error: true
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("fs");
+            const body = fs.readFileSync(".bundle-size/bundle-size.md", "utf8");
+            const pr = context.payload.pull_request;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: pr.number,
+              per_page: 100,
+            });
+            const existing = comments.find((c) => c.body?.includes("<!-- bundle-size -->"));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: pr.number,
+                body,
+              });
+            }
+
+      - name: Upload baseline
+        if: github.event_name == 'push' && hashFiles('.bundle-size/bundle-stats.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle-stats
+          path: .bundle-size/bundle-stats.json
+          retention-days: 90
