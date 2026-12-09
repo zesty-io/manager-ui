@@ -777,6 +777,7 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
       </Box>
       {showChatThread ? (
         <ChatThread
+          showInstructions
           responses={responses}
           setResponses={setResponses}
           latestPromptZUIDs={latestPromptZUIDs}

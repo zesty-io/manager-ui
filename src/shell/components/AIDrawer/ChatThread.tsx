@@ -83,7 +83,9 @@ const getToneOptions = (t: (key: string) => string) =>
 type LanguageOption = { label: string; value: string };
 type ToneOption = { label: string; value: string };
 
-export type ChatResponse = { approval?: string } & (
+// `instruction` is server guidance on what to do with the reply, shown by the
+// main drawer only.
+export type ChatResponse = { approval?: string; instruction?: string } & (
   | { type: "USER_INPUT"; payload: { value: string; images?: PromptImage[] } }
   | { type: "NAVIGATE"; payload: { path: string } }
   | {
@@ -182,6 +184,9 @@ export type ChatThreadProps = {
     response: Extract<ChatResponse, { type: "SET_VALUE" }>,
     promptZUID: string
   ) => ReactNode;
+  // Shows the server's `instruction` under SET_VALUE replies and above the
+  // NAVIGATE button. Studio doesn't.
+  showInstructions?: boolean;
   placeholder?: string;
   // Shows an alt-text chip under each generated image. `prompt` is the turn
   // that asked for the image.
@@ -212,6 +217,7 @@ export const ChatThread = ({
   hideAutoApply = false,
   manualApplyFor,
   renderGeneratedValueFooter,
+  showInstructions,
   placeholder,
   onGenerateAltText,
 }: ChatThreadProps) => {
@@ -381,23 +387,38 @@ export const ChatThread = ({
                     );
                   } else if (response.type === "NAVIGATE") {
                     return (
-                      <Button
-                        data-cy="AIDrawerNavigate"
+                      <Box
                         key={`${promptZUID}-${responseIndex}`}
-                        variant="contained"
-                        sx={{ width: "fit-content" }}
-                        onClick={() => {
-                          enqueueAction({
-                            type: response.type,
-                            payload: {
-                              path: response.payload.path,
-                            },
-                          });
-                        }}
-                        endIcon={<ArrowForward fontSize="small" />}
+                        sx={{ display: "flex", flexDirection: "column" }}
                       >
-                        {t("shell.navigate")}
-                      </Button>
+                        {showInstructions && !!response.instruction && (
+                          <Box data-cy="AIDrawerInstruction" mb={1.25}>
+                            <AnimatedText
+                              text={response.instruction}
+                              animate={shouldAnimate && !isInCodeApp}
+                              onGrow={() =>
+                                scrollToEnd(scrollContainerRef.current)
+                              }
+                            />
+                          </Box>
+                        )}
+                        <Button
+                          data-cy="AIDrawerNavigate"
+                          variant="contained"
+                          sx={{ width: "fit-content" }}
+                          onClick={() => {
+                            enqueueAction({
+                              type: response.type,
+                              payload: {
+                                path: response.payload.path,
+                              },
+                            });
+                          }}
+                          endIcon={<ArrowForward fontSize="small" />}
+                        >
+                          {t("shell.navigate")}
+                        </Button>
+                      </Box>
                     );
                   } else if (response.type === "MESSAGE") {
                     return (
@@ -473,13 +494,27 @@ export const ChatThread = ({
                       animate={shouldAnimate && !isInCodeApp}
                       onGrow={() => scrollToEnd(scrollContainerRef.current)}
                       footer={
-                        response.type === "SET_VALUE"
-                          ? renderGeneratedValueFooter?.(response, promptZUID)
-                          : undefined
+                        response.type === "SET_VALUE" && (
+                          <>
+                            {showInstructions && !!response.instruction && (
+                              <Box data-cy="AIDrawerInstruction" mt={1.25}>
+                                <AnimatedText
+                                  text={response.instruction}
+                                  animate={shouldAnimate && !isInCodeApp}
+                                  onGrow={() =>
+                                    scrollToEnd(scrollContainerRef.current)
+                                  }
+                                />
+                              </Box>
+                            )}
+                            {renderGeneratedValueFooter?.(response, promptZUID)}
+                          </>
+                        )
                       }
                     />
                   );
                 });
+
                 if (!onGenerateAltText) return turn;
 
                 // Follow-up chips come last in the turn, after its text.

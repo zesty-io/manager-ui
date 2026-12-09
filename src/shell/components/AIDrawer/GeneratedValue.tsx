@@ -22,24 +22,26 @@ export const GeneratedValue = ({
   const isImage = value?.startsWith("3-");
 
   return (
-    <Box sx={{ maxWidth: isImage ? "unset" : 160 }}>
-      {refKey && (
-        <Typography
-          variant="body3"
-          fontWeight={600}
-          color="text.disabled"
-          sx={{
-            mb: 1.25,
-          }}
-        >
-          {refKey}
-        </Typography>
-      )}
-      {isImage ? (
-        <GeneratedImage src={value} />
-      ) : (
-        <AnimatedText text={value} animate={animate} onGrow={onGrow} />
-      )}
+    <Box>
+      <Box sx={{ maxWidth: isImage ? "unset" : 160 }}>
+        {refKey && (
+          <Typography
+            variant="body3"
+            fontWeight={600}
+            color="text.disabled"
+            sx={{
+              mb: 1.25,
+            }}
+          >
+            {refKey}
+          </Typography>
+        )}
+        {isImage ? (
+          <GeneratedImage src={value} />
+        ) : (
+          <AnimatedText text={value} animate={animate} onGrow={onGrow} />
+        )}
+      </Box>
       {footer}
     </Box>
   );
