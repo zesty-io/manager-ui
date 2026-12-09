@@ -3,24 +3,19 @@ import {
   Box,
   Button,
   Collapse,
-  FormControlLabel,
-  FormGroup,
   IconButton,
   InputAdornment,
   InputLabel,
   Link,
   Skeleton,
   Stack,
-  Switch,
   TextField,
   Tooltip,
   Typography,
 } from "@mui/material";
 import {
-  Dispatch,
   MutableRefObject,
   ReactNode,
-  SetStateAction,
   useCallback,
   useEffect,
   useRef,
@@ -41,8 +36,6 @@ import { useGetLangsMappingQuery } from "../../services/instance";
 import { AnimatedText } from "./AnimatedText";
 import { GeneratedValue } from "./GeneratedValue";
 import { PromptComposer, PromptComposerHandle } from "./PromptComposer";
-import { useUpdatePromptApprovalStatusMutation } from "../../services/mcp";
-import { useApplySetValue } from "./useApplySetValue";
 import { MAX_ATTACHMENTS, PromptImage } from "./attachments";
 import {
   AttachImagesButton,
@@ -152,18 +145,11 @@ const SuggestionChip = ({
 
 export type ChatThreadProps = {
   responses: Record<string, ChatResponse[]>;
-  setResponses: Dispatch<SetStateAction<Record<string, ChatResponse[]>>>;
   latestPromptZUIDs: Set<string>;
-  autoApply: boolean;
-  setAutoApply: (autoApply: boolean) => void;
   isInCodeApp: boolean;
   isLoading: boolean;
   isLoadingChatSessionLog: boolean;
-  urlChatZUID: string | undefined;
   onClearChat: () => void;
-  updatePromptApprovalStatus: ReturnType<
-    typeof useUpdatePromptApprovalStatusMutation
-  >[0];
   composerSeed: string;
   setComposerSeed: (seed: string) => void;
   selectedLanguage: LanguageOption;
@@ -175,10 +161,6 @@ export type ChatThreadProps = {
   handleGenerateSuggestions: (sourcePrompt: string) => void;
   // The transcript's own scroll box; scroll it with `scrollToEnd`.
   scrollContainerRef: MutableRefObject<HTMLDivElement | null>;
-  // For a host that applies every suggestion itself.
-  hideAutoApply?: boolean;
-  // Shows Apply on this entry even while auto-apply is on.
-  manualApplyFor?: (response: ChatResponse) => boolean;
   // Content under a SET_VALUE reply, supplied by the host.
   renderGeneratedValueFooter?: (
     response: Extract<ChatResponse, { type: "SET_VALUE" }>,
@@ -195,16 +177,11 @@ export type ChatThreadProps = {
 
 export const ChatThread = ({
   responses,
-  setResponses,
   latestPromptZUIDs,
-  autoApply,
-  setAutoApply,
   isInCodeApp,
   isLoading,
   isLoadingChatSessionLog,
-  urlChatZUID,
   onClearChat,
-  updatePromptApprovalStatus,
   composerSeed,
   setComposerSeed,
   selectedLanguage,
@@ -214,8 +191,6 @@ export const ChatThread = ({
   handlePrompt,
   handleGenerateSuggestions,
   scrollContainerRef,
-  hideAutoApply = false,
-  manualApplyFor,
   renderGeneratedValueFooter,
   showInstructions,
   placeholder,
@@ -227,7 +202,6 @@ export const ChatThread = ({
   const [hasComposerValue, setHasComposerValue] = useState(false);
   const composerRef = useRef<PromptComposerHandle>(null);
   const { data: langMappings } = useGetLangsMappingQuery();
-  const applySetValue = useApplySetValue();
   const toneOptions = getToneOptions(t);
   const {
     attachments,
@@ -683,33 +657,6 @@ export const ChatThread = ({
         }}
         in={settingsOpen}
       >
-        {!hideAutoApply && (
-          <FormGroup>
-            <FormControlLabel
-              sx={{
-                mx: 0,
-              }}
-              control={
-                <Switch
-                  data-cy="AIDrawerAutoApplyToggle"
-                  inputProps={{
-                    // @ts-expect-error data attribute
-                    "data-amp-track-id": "ai-drawer-auto-apply-toggle",
-                  }}
-                  size="small"
-                  checked={autoApply}
-                  onChange={(e) => setAutoApply(e.target.checked)}
-                />
-              }
-              label={
-                <Typography variant="subtitle2" color="text.secondary">
-                  {t("shell.autoApply")}
-                </Typography>
-              }
-            />
-          </FormGroup>
-        )}
-
         <Stack direction="row" gap={1} alignItems="center" mt={1}>
           <InputLabel sx={{ mb: 0 }}>{t("shell.language")}</InputLabel>
           <Tooltip title={t("shell.languageGenerationTooltip")} placement="top">

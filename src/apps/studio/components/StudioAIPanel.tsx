@@ -4,10 +4,7 @@ import { AutoFixHighRounded } from "@mui/icons-material";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { shallowEqual, useSelector } from "react-redux";
-import {
-  useGeminiGenerationMutation,
-  useUpdatePromptApprovalStatusMutation,
-} from "shell/services/mcp";
+import { useGeminiGenerationMutation } from "shell/services/mcp";
 import { useGetUsersRolesQuery } from "shell/services/accounts";
 import { GeminiResponse } from "shell/services/types";
 import { AppState } from "shell/store/types";
@@ -222,7 +219,6 @@ const StudioAIChat = ({
   }, [isLoading, onRequestPendingChange]);
   // Never called: Studio's Apply goes through onManualApply, and a Studio
   // turn has no server prompt ZUID to approve.
-  const [updatePromptApprovalStatus] = useUpdatePromptApprovalStatusMutation();
 
   // Fixed per mount: the panel remounts when the page changes.
   const [chat] = useState<StudioChat>(() => {
@@ -584,20 +580,12 @@ const StudioAIChat = ({
   return (
     <ChatThread
       responses={shownResponses}
-      setResponses={setResponses}
       latestPromptZUIDs={latestPromptZUIDs}
-      autoApply
-      // The switch is hidden, so nothing calls it.
-      setAutoApply={() => {}}
-      hideAutoApply
-      manualApplyFor={manualApplyFor}
       renderGeneratedValueFooter={renderGeneratedValueFooter}
       isInCodeApp={false}
       isLoading={isLoading || isGeneratingAltText}
       isLoadingChatSessionLog={false}
-      urlChatZUID={chat.chatZUID}
       onClearChat={handleClearChat}
-      updatePromptApprovalStatus={updatePromptApprovalStatus}
       composerSeed={composerSeed}
       setComposerSeed={setComposerSeed}
       selectedLanguage={selectedLanguage}

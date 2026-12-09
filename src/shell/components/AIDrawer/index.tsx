@@ -14,7 +14,6 @@ import {
   useGeminiGenerationMutation,
   useGetChatSessionLogQuery,
   useGetChatSessionsQuery,
-  useUpdatePromptApprovalStatusMutation,
 } from "../../services/mcp";
 import CloseIcon from "@mui/icons-material/Close";
 import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
@@ -28,15 +27,9 @@ import {
   ChatPrompt,
   ContentItemWithDirtyAndPublishing,
 } from "shell/services/types";
-import {
-  ChatThread,
-  ChatResponse,
-  GENERATED_IMAGE_REF_KEY,
-  scrollToEnd,
-} from "./ChatThread";
+import { ChatThread, ChatResponse, scrollToEnd } from "./ChatThread";
 import { PromptImage, toImageFileZUIDs } from "./attachments";
 import { toChatResponses } from "./parseResponse";
-import { useApplySetValue } from "./useApplySetValue";
 import { toAltTextEntry, useGenerateAltText } from "./useGenerateAltText";
 import { buildPromptRequest, buildSuggestionsRequest } from "./promptRequest";
 import { ChatHistory } from "./ChatHistory";
@@ -163,14 +156,7 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
   const [responses, setResponses] = useState<Record<string, ChatResponse[]>>(
     {}
   );
-  // Mirrors `responses` for effects that need to read the latest value
-  // without depending on it directly — `responses` changes on every
-  // approval update, which would otherwise re-trigger those effects.
-  const responsesRef = useRef(responses);
-  responsesRef.current = responses;
   const [composerSeed, setComposerSeed] = useState("");
-
-  const [autoApply, setAutoApply] = useState(false);
 
   const [selectedLanguage, setSelectedLanguage] = useState({
     label: "English (United States)",
@@ -200,8 +186,6 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
   // missing data for the session actually on screen right now.
   const isChatSessionLogUnresolved =
     isFetchingChatSessionLog && currentChatSessionLog === undefined;
-  const [updatePromptApprovalStatus] = useUpdatePromptApprovalStatusMutation();
-  const applySetValue = useApplySetValue();
   const dispatch = useDispatch();
   const { generate: generateAltText, isLoading: isGeneratingAltText } =
     useGenerateAltText();
@@ -386,84 +370,6 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
   useEffect(() => {
     if (urlChatZUID) setIsStartingNewChat(false);
   }, [urlChatZUID]);
-
-  // Auto-applies AI responses to the editor when available
-  useEffect(() => {
-    if (!autoApply || !urlChatZUID) return;
-    if (!latestPromptZUIDs.size) return;
-
-    // Reads the latest `responses` via the ref (instead of depending on
-    // `responses` directly) and skips already-approved responses, so this
-    // effect is safe to re-run after the `setResponses` call below without
-    // re-enqueueing the same action or re-sending the approval PATCH.
-    // A single log delta can surface more than one new prompt ZUID (e.g. a
-    // batch update), so every entry in the set needs to be applied, not just
-    // the first.
-    const approvedPromptZUIDs: string[] = [];
-    const appliedResponses = new Set<ChatResponse>();
-
-    latestPromptZUIDs.forEach((promptZUID) => {
-      const promptResponses = responsesRef.current[promptZUID];
-      if (!promptResponses) return;
-
-      const unappliedSetValueResponses = promptResponses.filter(
-        (response): response is Extract<ChatResponse, { type: "SET_VALUE" }> =>
-          response.type === "SET_VALUE" &&
-          response.approval !== "1" &&
-          // Shown only: there is no field to put it in.
-          response.payload.refKey !== GENERATED_IMAGE_REF_KEY
-      );
-      if (!unappliedSetValueResponses.length) return;
-
-      // Side effects run here, outside the state updater below — a
-      // `setResponses` updater can run more than once per call (e.g. React 18
-      // Strict Mode double-invokes it in development to surface impurities),
-      // which would otherwise double-enqueue the action and double-PATCH.
-      unappliedSetValueResponses.forEach((response) => {
-        // A ref that is not on the page is skipped: no approval PATCH, and
-        // the response stays unapplied.
-        if (!applySetValue(response.payload.refKey, response.payload.value)) {
-          return;
-        }
-
-        updatePromptApprovalStatus({
-          chatZUID: urlChatZUID,
-          promptZUID,
-          approval: "1",
-        });
-        appliedResponses.add(response);
-      });
-
-      approvedPromptZUIDs.push(promptZUID);
-    });
-
-    if (!appliedResponses.size) return;
-
-    // Optimistically mark as approved so the button disables immediately
-    // without waiting for a re-fetch (mirrors the manual Apply button behavior).
-    setResponses((previousResponses) => {
-      const nextResponses = { ...previousResponses };
-
-      approvedPromptZUIDs.forEach((promptZUID) => {
-        const currentPromptResponses = nextResponses[promptZUID];
-        if (!currentPromptResponses) return;
-
-        nextResponses[promptZUID] = currentPromptResponses.map((response) =>
-          appliedResponses.has(response)
-            ? { ...response, approval: "1" }
-            : response
-        );
-      });
-
-      return nextResponses;
-    });
-  }, [
-    autoApply,
-    latestPromptZUIDs,
-    urlChatZUID,
-    updatePromptApprovalStatus,
-    applySetValue,
-  ]);
 
   useEffect(() => {
     scrollToEnd(scrollContainerRef.current);
@@ -779,16 +685,11 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
         <ChatThread
           showInstructions
           responses={responses}
-          setResponses={setResponses}
           latestPromptZUIDs={latestPromptZUIDs}
-          autoApply={autoApply}
-          setAutoApply={setAutoApply}
           isInCodeApp={isInCodeApp}
           isLoading={isLoading || isGeneratingAltText}
           isLoadingChatSessionLog={isLoadingChatSessionLog}
-          urlChatZUID={urlChatZUID}
           onClearChat={handleClearChat}
-          updatePromptApprovalStatus={updatePromptApprovalStatus}
           composerSeed={composerSeed}
           setComposerSeed={setComposerSeed}
           selectedLanguage={selectedLanguage}
