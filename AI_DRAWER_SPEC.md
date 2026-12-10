@@ -83,17 +83,14 @@ This describes the code as it was before the change list. The change list is the
 
 ## Open questions
 
-Not decided yet; don't build these without an answer.
+Resolved for now; revisit if the team changes direction.
 
-1. **How should instructions animate?** Currently the instruction types out in an `AnimatedText`, in parallel with the response text (nothing sequences them), and `ChatThread` scrolls with it.
-   - Should it animate at all, or appear instantly once the response is in?
-   - If it animates, should it start only after the main response has finished typing, or in parallel with it?
-   - Options if "after": a look-ahead merge into the preceding `SYSTEM_OUTPUT` for the block flow (instruction types in the same bubble), or general sequencing of consecutive `AnimatedText`s (a step state machine in `ChatThread`, opt-in so Studio is unchanged). The first is small and block-only; the second also covers `SET_VALUE` and the Navigate button timing but is a behavior change to the whole chat.
-2. **Should instructions use the same `maxWidth` as the response text?** `GeneratedValue` caps text values at 160px (unset for images). Instructions are uncapped for now.
+1. **How should instructions animate?** Decided: keep the current behavior, where the instruction types in parallel with the response text, until told to change it.
+2. **Instruction `maxWidth`.** Decided: same cap as the response text (160px). Applied to both instruction boxes in `ChatThread`.
 
 ## To revisit
 
-- **`SYSTEM_OUTPUT` instructions.** The backend says `SYSTEM_OUTPUT` carries no instruction (mattezra, 2026-12-07), so nothing renders for it. Still open with the team: prompts sent outside a content item come back as `SYSTEM_OUTPUT`, so they would show no instructions. Waiting on bobakzahedi (asked 2026-12-07, followed up 2026-12-08). If it changes, the parser already keeps a string `instruction` on any entry; only a render path is missing.
+- **`SYSTEM_OUTPUT` instructions.** The backend says `SYSTEM_OUTPUT` carries no instruction (mattezra, 2026-12-07), so nothing renders for it. Still open with the team: prompts sent outside a content item come back as `SYSTEM_OUTPUT`, so they would show no instructions. Decision: leave as is, no instructions for `SYSTEM_OUTPUT`. If it changes, the parser already keeps a string `instruction` on any entry; only a render path is missing.
 
 ## Notes
 

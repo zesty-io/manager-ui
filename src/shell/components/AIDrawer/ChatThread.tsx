@@ -366,7 +366,11 @@ export const ChatThread = ({
                         sx={{ display: "flex", flexDirection: "column" }}
                       >
                         {showInstructions && !!response.instruction && (
-                          <Box data-cy="AIDrawerInstruction" mb={1.25}>
+                          <Box
+                            data-cy="AIDrawerInstruction"
+                            mb={1.25}
+                            maxWidth={160}
+                          >
                             <AnimatedText
                               text={response.instruction}
                               animate={shouldAnimate && !isInCodeApp}
@@ -471,7 +475,11 @@ export const ChatThread = ({
                         response.type === "SET_VALUE" && (
                           <>
                             {showInstructions && !!response.instruction && (
-                              <Box data-cy="AIDrawerInstruction" mt={1.25}>
+                              <Box
+                                data-cy="AIDrawerInstruction"
+                                mt={1.25}
+                                maxWidth={160}
+                              >
                                 <AnimatedText
                                   text={response.instruction}
                                   animate={shouldAnimate && !isInCodeApp}
