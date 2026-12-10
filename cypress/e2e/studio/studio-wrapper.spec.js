@@ -520,6 +520,112 @@ describe("Studio Wrapper", () => {
       cy.skipIfPreviewDown(this, studioPath);
     });
 
+    it("keeps Studio loaded when the active language is re-selected", () => {
+      // A language pick that navigates resolves the page through this request
+      // first.
+      cy.intercept({
+        method: "GET",
+        pathname: "**/search/items",
+        query: { field: "path" },
+      }).as("resolveItemByPath");
+      cy.waitForBridgeTemplateMap();
+      cy.getBySelector("StudioPreviewNavigating").should("not.exist");
+      cy.getBySelector("StudioLayersRow").should("have.length.greaterThan", 0);
+
+      // Undo/Redo render only when the bridge reports history, so compare
+      // whatever is there before and after.
+      const historyState = () =>
+        ["StudioUndoButton", "StudioRedoButton"].map((selector) => {
+          const $button = Cypress.$(`[data-cy="${selector}"]`);
+          return $button.length ? $button.prop("disabled") : "absent";
+        });
+
+      cy.getBySelector("StudioPreviewFrame")
+        .invoke("attr", "src")
+        .then((initialSrc) => {
+          const initialPath = new URL(initialSrc).pathname;
+          const requestsFor = (interceptions, path) =>
+            interceptions.filter(
+              ({ request }) =>
+                new URL(request.url).searchParams.get("q") === path
+            );
+
+          cy.get("@resolveItemByPath.all").then((beforeRepick) => {
+            const repickBaseline = requestsFor(
+              beforeRepick,
+              initialPath
+            ).length;
+            const historyBefore = historyState();
+
+            cy.getBySelector("language-selector").click();
+            cy.get('[role="menu"] [role="menuitem"]').then(($items) => {
+              const currentLabel = Cypress.$('[data-cy="language-selector"]')
+                .text()
+                .trim();
+              const currentItem = [...$items].find(
+                (item) => Cypress.$(item).text().trim() === currentLabel
+              );
+
+              expect(currentItem, "active language menu item").to.exist;
+              cy.wrap(currentItem).click();
+            });
+
+            cy.getBySelector("StudioPreviewFrame").should(
+              "have.attr",
+              "src",
+              initialSrc
+            );
+            cy.getBySelector("StudioPreviewNavigating").should("not.exist");
+            cy.getBySelector("StudioLayersRow").should(
+              "have.length.greaterThan",
+              0
+            );
+            cy.then(() => {
+              expect(historyState(), "Undo/Redo state").to.deep.equal(
+                historyBefore
+              );
+            });
+
+            // There is no event to wait on for "nothing happened", so switch to
+            // another language: its resolve request is sent after any the
+            // re-pick sent, so once it is seen the re-pick's would be too.
+            cy.getBySelector("language-selector").click();
+            cy.get('[role="menu"] [role="menuitem"]').then(($items) => {
+              const currentLabel = Cypress.$('[data-cy="language-selector"]')
+                .text()
+                .trim();
+              const nextItem = [...$items].find(
+                (item) => Cypress.$(item).text().trim() !== currentLabel
+              );
+
+              expect(nextItem, "next language menu item").to.exist;
+              cy.wrap(nextItem).click();
+            });
+
+            cy.getBySelector("StudioPreviewFrame")
+              .should("have.attr", "src")
+              .and("not.equal", initialSrc)
+              .then((nextSrc) => {
+                const nextPath = new URL(nextSrc).pathname;
+
+                cy.get("@resolveItemByPath.all")
+                  .should((interceptions) => {
+                    expect(
+                      requestsFor(interceptions, nextPath),
+                      "resolve request for the next language"
+                    ).to.not.be.empty;
+                  })
+                  .then((interceptions) => {
+                    expect(
+                      requestsFor(interceptions, initialPath),
+                      "resolve requests for the active language after re-pick"
+                    ).to.have.length(repickBaseline);
+                  });
+              });
+          });
+        });
+    });
+
     it("saves sanitized mapped source for a pending layout draft", () => {
       setStudioMode("layout");
       withSeededView((webView) => {
