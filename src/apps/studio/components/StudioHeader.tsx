@@ -14,6 +14,7 @@ import {
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import { Brain } from "@zesty-io/material";
+import { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { LanguageSelector } from "../../content-editor/src/app/views/ItemEdit/components/ItemEditHeader/LanguageSelector";
 import { InteractionMode, usesLayoutGrammar } from "../hooks/studioTypes";
@@ -40,6 +41,13 @@ type StudioHeaderProps = {
   pageModelZUID: string;
   pageItemZUID: string;
   unresolvedPath: boolean;
+  /**
+   * The canvas shows something Studio cannot edit (a block variant, or a model
+   * with no items), so the language and mode controls do not apply.
+   */
+  isPreviewOnly: boolean;
+  /** The template and item dropdowns, rendered beside the logo. */
+  navigationSlot: ReactNode;
   logoSrc: string;
   showAiButton: boolean;
   isAiPanelOpen: boolean;
@@ -93,6 +101,8 @@ export const StudioHeader = ({
   pageModelZUID,
   pageItemZUID,
   unresolvedPath,
+  isPreviewOnly,
+  navigationSlot,
   logoSrc,
   showAiButton,
   isAiPanelOpen,
@@ -127,6 +137,7 @@ export const StudioHeader = ({
         data-cy="StudioLogo"
         sx={{ height: 32 }}
       />
+      {navigationSlot}
       <Box flex="1" display="flex" justifyContent="center" minWidth={0} px={2}>
         {usesLayoutGrammar(interactionMode) &&
         selectedLayoutBreadcrumb.length ? (
@@ -248,21 +259,26 @@ export const StudioHeader = ({
           {t("content.feedbackButtonLabel")}
         </Button>
         <Box minWidth={96}>
-          <LanguageSelector
-            modelZUIDOverride={pageModelZUID}
-            itemZUIDOverride={pageItemZUID}
-            onChange={({ langCode }) => {
-              if (!langCode) return;
-              onLanguageChange(langCode);
-            }}
-            disabled={unresolvedPath}
-          />
+          {/* Without both ZUIDs the selector falls back to route params, which
+              /studio does not have, and requests versions for "undefined". */}
+          {pageModelZUID && pageItemZUID ? (
+            <LanguageSelector
+              modelZUIDOverride={pageModelZUID}
+              itemZUIDOverride={pageItemZUID}
+              onChange={({ langCode }) => {
+                if (!langCode) return;
+                onLanguageChange(langCode);
+              }}
+              disabled={unresolvedPath || isPreviewOnly}
+            />
+          ) : null}
         </Box>
         {canSelectMode && availableModes.length > 1 ? (
           <ToggleButtonGroup
             data-cy="StudioModeToggle"
             exclusive
             size="small"
+            disabled={isPreviewOnly}
             value={interactionMode}
             onChange={(_evt, nextMode: InteractionMode | null) => {
               // An exclusive group emits null when the active button is
