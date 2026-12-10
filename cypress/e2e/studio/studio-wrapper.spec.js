@@ -530,6 +530,15 @@ describe("Studio Wrapper", () => {
       }).as("resolveItemByPath");
       cy.waitForBridgeTemplateMap();
       cy.getBySelector("StudioPreviewNavigating").should("not.exist");
+      cy.getBySelector("StudioLayersRow").should("have.length.greaterThan", 0);
+
+      // Undo/Redo render only when the bridge reports history, so compare
+      // whatever is there before and after.
+      const historyState = () =>
+        ["StudioUndoButton", "StudioRedoButton"].map((selector) => {
+          const $button = Cypress.$(`[data-cy="${selector}"]`);
+          return $button.length ? $button.prop("disabled") : "absent";
+        });
 
       cy.getBySelector("StudioPreviewFrame")
         .invoke("attr", "src")
@@ -546,6 +555,7 @@ describe("Studio Wrapper", () => {
               beforeRepick,
               initialPath
             ).length;
+            const historyBefore = historyState();
 
             cy.getBySelector("language-selector").click();
             cy.get('[role="menu"] [role="menuitem"]').then(($items) => {
@@ -565,6 +575,16 @@ describe("Studio Wrapper", () => {
               "src",
               initialSrc
             );
+            cy.getBySelector("StudioPreviewNavigating").should("not.exist");
+            cy.getBySelector("StudioLayersRow").should(
+              "have.length.greaterThan",
+              0
+            );
+            cy.then(() => {
+              expect(historyState(), "Undo/Redo state").to.deep.equal(
+                historyBefore
+              );
+            });
 
             // There is no event to wait on for "nothing happened", so switch to
             // another language: its resolve request is sent after any the
