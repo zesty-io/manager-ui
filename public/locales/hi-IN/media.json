@@ -212,5 +212,6 @@
   "uploadModalUploadingWithCount_one": "{{count}} {{item}} अपलोड हो रहा है",
   "uploadModalUploadingWithCount_other": "{{count}} {{item}} अपलोड हो रहा है",
   "uploadModalUploadMore": "और अपलोड करें",
-  "videoFilterAllTypes": "सभी वीडियो प्रकार"
+  "videoFilterAllTypes": "सभी वीडियो प्रकार",
+  "fileUpdateFailed": "फ़ाइल अपडेट करने में विफल"
 }

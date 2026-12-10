@@ -177,13 +177,17 @@ export const mediaManagerApi = createApi({
         body,
       }),
       transformResponse: (res: any) => res,
-      invalidatesTags: (result, error, arg) => [
-        { type: "File", id: arg?.id },
-        { type: "GroupData", id: arg.body?.group_id },
-        "BinFiles",
-        "Search",
-        { type: "GroupData", id: arg?.previousGroupId },
-      ],
+      invalidatesTags: (result, error, arg) =>
+        // A failed update must not refetch the file, which unmounts the rename dialog
+        error
+          ? []
+          : [
+              { type: "File", id: arg?.id },
+              { type: "GroupData", id: arg.body?.group_id },
+              "BinFiles",
+              "Search",
+              { type: "GroupData", id: arg?.previousGroupId },
+            ],
     }),
     updateFiles: builder.mutation<
       BatchResponses,
@@ -241,10 +245,9 @@ export const mediaManagerApi = createApi({
         body,
       }),
       transformResponse: (res: any) => res,
-      invalidatesTags: (result, error, arg) => [
-        { type: "File", id: arg?.id },
-        "Search",
-      ],
+      invalidatesTags: (result, error, arg) =>
+        // A failed save must not refetch, which would reset the typed title
+        error ? [] : [{ type: "File", id: arg?.id }, "Search"],
     }),
     deleteFile: builder.mutation<
       File,

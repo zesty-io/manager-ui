@@ -212,5 +212,6 @@
   "uploadModalUploadingWithCount_one": "{{count}} {{item}} Uploading",
   "uploadModalUploadingWithCount_other": "{{count}} {{item}} Uploading",
   "uploadModalUploadMore": "Upload More",
-  "videoFilterAllTypes": "All Video Types"
+  "videoFilterAllTypes": "All Video Types",
+  "fileUpdateFailed": "Failed to update the file"
 }

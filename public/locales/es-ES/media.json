@@ -228,5 +228,6 @@
   "uploadModalUploadingWithCount_many": "Subiendo {{count}} {{item}}",
   "uploadModalUploadingWithCount_other": "Subiendo {{count}} {{item}}",
   "uploadModalUploadMore": "Subir más",
-  "videoFilterAllTypes": "Todos los tipos de video"
+  "videoFilterAllTypes": "Todos los tipos de video",
+  "fileUpdateFailed": "No se pudo actualizar el archivo"
 }
