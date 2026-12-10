@@ -731,6 +731,102 @@ describe("Studio Undo / Redo", () => {
     );
   });
 
+  it("undoes an svg Source edit back to the markup before it", () => {
+    const oldSvg =
+      '<svg viewBox="0 0 10 10"><path d="M0 0h10v10z"></path></svg>';
+    const newSvg =
+      '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="5"></circle></svg>';
+    // Resolving the page clears the selection (updateItemByPath's onApplied,
+    // when the path search answers); let it land first. Read off resource
+    // timing: indexSeededPage's glob never matches, since `q` holds slashes.
+    cy.window().should((win) => {
+      const answered = win.performance
+        .getEntriesByType("resource")
+        .some(
+          (entry) =>
+            entry.name.includes("/search/items?") &&
+            entry.name.includes("field=path")
+        );
+      expect(answered, "path search answered").to.eq(true);
+    });
+    waitForPageHydrated();
+    bridgeReady(["history"]);
+    cy.getBySelector("StudioModeToggleOption-layout")
+      .click()
+      .should("have.attr", "aria-pressed", "true");
+    postBridgeMessage({
+      type: "TEMPLATE_SOURCE_MAP",
+      templateSourceByCodeId: {
+        [viewZUID]: `<div data-layout-id="1">One</div>\n${oldSvg.replace(
+          "<svg ",
+          '<svg data-layout-id="2" '
+        )}`,
+      },
+    });
+    // An earlier step, so the undo below has somewhere to land that is not
+    // "nothing staged".
+    postBridgeMessage({
+      type: "LAYOUT_CONTENT_UPDATE",
+      codeId: viewZUID,
+      layoutId: "1",
+      innerHtml: "One edited",
+    });
+    cy.getBySelector("StudioLayoutSaveBar").should("exist");
+
+    postBridgeMessage({
+      type: "LAYERS_TREE",
+      tree: [
+        {
+          id: `${viewZUID}:2`,
+          kind: "element",
+          tagName: "svg",
+          codeId: viewZUID,
+          layoutId: "2",
+          layoutPatch: {
+            codeId: viewZUID,
+            layoutId: "2",
+            isSelf: true,
+            tagName: "svg",
+            elementIndex: 0,
+          },
+          slots: [
+            {
+              kind: "markup",
+              key: "source",
+              isDynamic: false,
+              value: oldSvg,
+              sourceValue: oldSvg,
+              layoutEditable: true,
+              control: "text",
+            },
+          ],
+          children: [],
+        },
+      ],
+    });
+    cy.get(`[data-cy="StudioLayersRow"][data-node-id="${viewZUID}:2"]`).click();
+    cy.getBySelector("StudioSlotInput-source")
+      .should("have.value", oldSvg)
+      .and("not.be.disabled")
+      .clear()
+      .type(newSvg, { delay: 0 });
+    // The canvas is told as the markup is typed.
+    hostCommands("updateElementMarkup").should((commands) => {
+      const last = commands[commands.length - 1];
+      expect(last?.layoutId).to.eq("2");
+      expect(last?.markup).to.eq(newSvg);
+    });
+
+    // Undo straight away: the Source write still in its debounce is landed
+    // first, then undone as one step.
+    cy.getBySelector("StudioUndoButton").click();
+    savedLayoutCode().should((code) => {
+      expect(code).to.contain("<div>One edited</div>");
+      expect(code).to.contain(oldSvg);
+      expect(code).not.to.contain("<circle");
+    });
+  });
+
   // Stubs the MCP reply (append a line to the view) and PVL. Returns a
   // function that releases the PVL reply when `holdPvl` is set.
   const stubAiTurn = ({ holdPvl = false, chatZuid } = {}) => {

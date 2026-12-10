@@ -36,6 +36,7 @@ import { StudioLinkItemDialog } from "./StudioLinkItemDialog";
 export const getTagTitles = (t: TFunction): Record<string, string> => ({
   img: t("shell.tinymceSlashImage"),
   video: t("shell.tinymceSlashVideo"),
+  svg: t("content.tagSvg"),
   // Intentionally absent from TAG_FAMILIES: swapping a link to a div/span would
   // destroy its semantics, so a link gets no Tag selector — just its URL.
   a: t("shell.tinymceSlashLink"),
@@ -72,7 +73,7 @@ const getTagFamilies = (
   // exists so the placeholder shows the same Tag row an <h1> does; it renders
   // read-only, because the placeholder carries no layoutPatch.
   { label: t("shell.headTagLabel"), tags: [NO_TAG, ...TEXT_TAGS] },
-  { label: t("content.mediaTypeLabel"), tags: ["img", "video"] },
+  { label: t("content.mediaTypeLabel"), tags: ["img", "video", "svg"] },
   {
     label: t("shell.headTagLabel"),
     tags: [
@@ -104,9 +105,11 @@ const getTagFamily = (
 // never requires a bridge redeploy.
 // ---------------------------------------------------------------------------
 
-// Keyed by slot key (an attribute name, or "text" for inner content).
+// Keyed by slot key (an attribute name, "text" for inner content, or "source"
+// for an inline <svg>'s markup).
 const getSlotLabels = (t: TFunction): Record<string, string> => ({
   src: t("content.slotLabelSource"),
+  source: t("content.slotLabelSource"),
   alt: t("content.slotLabelAltText"),
   href: t("content.slotLabelUrl"),
   target: t("content.slotLabelOpenInNewTab"),
@@ -141,6 +144,8 @@ const getBooleanOptions = (slot: ElementSlot, t: TFunction) => {
     { value: "false", label: off },
   ];
 };
+
+const SVG_SWAP_RESET_KEYS = ["source", "src", "alt", "poster"];
 
 // A link's `target` is not a boolean attribute — it holds "_blank" — but the
 // design offers it as a plain Yes/No, so the panel does the translation.
@@ -589,7 +594,13 @@ const SlotField = ({
   // unconditional.
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
   const dataCy = `StudioSlotInput-${slot.key}`;
-  const multiline = slot.kind === "text";
+  // An inline <svg>'s whole markup, edited as code. Never bindable: no Connect
+  // Item, no Browse.
+  const isMarkup = slot.kind === "markup";
+  const multiline = slot.kind === "text" || isMarkup;
+  const markupInputSx = isMarkup
+    ? { "& .MuiInputBase-input": { fontFamily: "monospace" } }
+    : undefined;
   const isMediaAttr =
     slot.kind === "attribute" &&
     (slot.attr === "src" || slot.attr === "poster");
@@ -694,8 +705,11 @@ const SlotField = ({
             value={value}
             fullWidth
             multiline={multiline}
+            minRows={isMarkup ? 6 : undefined}
+            maxRows={isMarkup ? 16 : undefined}
             disabled
             inputProps={{ "data-cy": dataCy, readOnly: true }}
+            sx={markupInputSx}
           />
         )}
       </Stack>
@@ -762,10 +776,12 @@ const SlotField = ({
             value={value}
             fullWidth
             multiline={multiline}
-            minRows={multiline ? 2 : undefined}
+            minRows={isMarkup ? 6 : multiline ? 2 : undefined}
+            maxRows={isMarkup ? 16 : undefined}
             disabled={!slot.layoutEditable}
             onChange={(evt) => onChangeSlot(slot, evt.target.value)}
             inputProps={{ "data-cy": dataCy }}
+            sx={markupInputSx}
           />
           {isMediaAttr && slot.layoutEditable ? (
             <Button
@@ -1211,8 +1227,18 @@ export const StudioInspectorPanel = ({
                   fullWidth
                   disabled={!canChangeTag}
                   onChange={(evt) => {
-                    setTag(evt.target.value);
-                    onChangeTag(evt.target.value);
+                    const newTag = evt.target.value;
+                    // Across the svg boundary the next element's slots start
+                    // empty; drop them so the seed effect fills from its tree.
+                    if ((tag === "svg") !== (newTag === "svg")) {
+                      setValues((prev) => {
+                        const next = { ...prev };
+                        SVG_SWAP_RESET_KEYS.forEach((key) => delete next[key]);
+                        return next;
+                      });
+                    }
+                    setTag(newTag);
+                    onChangeTag(newTag);
                   }}
                   inputProps={{ "data-cy": "StudioTagSelect" }}
                 >

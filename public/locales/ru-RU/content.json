@@ -795,6 +795,7 @@
   "tagNavigation": "Навигация",
   "tagNone": "Без тега",
   "tagSection": "Раздел",
+  "tagSvg": "SVG",
   "tagText": "Текст",
   "unpublished": "Публикация «{{title}}» отменена",
   "unscheduledVersion": "Планирование публикации версии {{version}} отменено",
