@@ -264,20 +264,20 @@ function PreviewInner(props) {
   if ((!!domainError || !authenticated) && !loading) {
     return (
       <div>
-        <Box
+        <Typography
+          variant="h3"
           component="h1"
           sx={{
-            fontFamily: '"Mulish", Arial, Sans-Serif',
-            fontSize: 28,
             fontWeight: 200,
             lineHeight: "42px",
             letterSpacing: "0.32px",
+            fontFamily: '"Mulish", Arial, Sans-Serif',
           }}
         >
           {!authenticated
             ? t("activePreview.sessionNotActive")
             : t("activePreview.disconnectedFromPreviewDomain")}
-        </Box>
+        </Typography>
       </div>
     );
   }
