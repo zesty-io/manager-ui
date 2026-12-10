@@ -29,13 +29,10 @@ import {
 } from "@mui/icons-material";
 import { useLocalStorage } from "react-use";
 
-// import { Meta } from "./components/Meta";
 import { JSONPreview } from "./components/JSONPreview";
 import { Frame, getTemplates } from "./components/Frame";
 
 import api from "./api";
-
-import styles from "./Preview.less";
 
 const zoomLevels = [
   {
@@ -266,12 +263,21 @@ function PreviewInner(props) {
 
   if ((!!domainError || !authenticated) && !loading) {
     return (
-      <div className={styles.NoDomain}>
-        <h1 className={styles.headline}>
+      <div>
+        <Box
+          component="h1"
+          sx={{
+            fontFamily: '"Mulish", Arial, Sans-Serif',
+            fontSize: 28,
+            fontWeight: 200,
+            lineHeight: "42px",
+            letterSpacing: "0.32px",
+          }}
+        >
           {!authenticated
             ? t("activePreview.sessionNotActive")
             : t("activePreview.disconnectedFromPreviewDomain")}
-        </h1>
+        </Box>
       </div>
     );
   }
