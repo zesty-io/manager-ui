@@ -112,7 +112,7 @@ const VirtualizedListbox = forwardRef<
   const height = Math.min(options.length, ITEM_VISIBLE_ROWS) * rowHeight;
 
   return (
-    <Box ref={ref} {...other} sx={{ height, p: 0, overflow: "hidden" }}>
+    <Box ref={ref} {...other} sx={{ height }}>
       <List
         listRef={listRef ?? undefined}
         rowCount={options.length}
@@ -447,7 +447,11 @@ export const StudioNavigation = ({
               />
             )}
             slotProps={{
-              listbox: { component: VirtualizedListbox },
+              listbox: {
+                component: VirtualizedListbox,
+                // On the slot, so these follow MUI's own listbox styles.
+                sx: { p: 0, overflow: "hidden" },
+              },
               popper: {
                 placement: "bottom-start",
                 style: { width: POPOVER_WIDTH },
