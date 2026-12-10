@@ -112,11 +112,7 @@ const VirtualizedListbox = forwardRef<
   const height = Math.min(options.length, ITEM_VISIBLE_ROWS) * rowHeight;
 
   return (
-    <div
-      ref={ref}
-      {...other}
-      style={{ height, padding: 0, overflow: "hidden" }}
-    >
+    <Box ref={ref} {...other} sx={{ height, p: 0, overflow: "hidden" }}>
       <List
         listRef={listRef ?? undefined}
         rowCount={options.length}
@@ -126,7 +122,7 @@ const VirtualizedListbox = forwardRef<
         rowComponent={ItemRow}
         style={{ height }}
       />
-    </div>
+    </Box>
   );
 });
 
