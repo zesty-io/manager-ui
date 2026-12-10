@@ -98,6 +98,48 @@ describe("Media Files", () => {
         .should("have.value", newTitle);
     });
 
+    describe("when the update request fails", () => {
+      beforeEach(() => {
+        cy.intercept("PATCH", `**/file/${fileId}`, {
+          statusCode: 500,
+          body: { message: "Simulated update failure" },
+        }).as("failedUpdate");
+      });
+
+      it("shows an error toast when saving the title fails", () => {
+        cy.getBySelector("file-modal-title-field")
+          .find("textarea:not([aria-hidden])")
+          .clear()
+          .type(`Failing Title ${uuidv4()}`);
+
+        cy.getBySelector("file-modal-save-title-btn").click();
+        cy.wait("@failedUpdate");
+
+        cy.getBySelector("toast").should("contain", "Simulated update failure");
+      });
+
+      it("keeps the rename dialog open with the typed name and shows an error toast", () => {
+        const newFilename = `cypress-renamed-${uuidv4()}`;
+
+        cy.getBySelector("file-modal-settings-btn").click();
+        cy.getBySelector("file-modal-rename-menu-item").click();
+
+        cy.getBySelector("rename-file-field")
+          .find("input")
+          .clear()
+          .type(newFilename);
+
+        cy.getBySelector("rename-file-update-btn").click();
+        cy.wait("@failedUpdate");
+
+        cy.getBySelector("toast").should("contain", "Simulated update failure");
+        cy.getBySelector("rename-file-field").should("exist");
+        cy.getBySelector("rename-file-field")
+          .find("input")
+          .should("have.value", newFilename);
+      });
+    });
+
     it("copies the file URL", () => {
       cy.getBySelector("file-url-field")
         .find("input")
