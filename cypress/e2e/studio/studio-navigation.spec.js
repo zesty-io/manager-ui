@@ -366,6 +366,37 @@ describe("Studio Navigation", () => {
     cy.location("search").should("include", `block=${block.ZUID}`);
   });
 
+  it("keeps the picked item in the canvas after Don't Save", () => {
+    cy.window().then((win) => {
+      win.zestyStore.dispatch({
+        type: "MARK_ITEM_DIRTY",
+        itemZUID: pages[0].meta.ZUID,
+      });
+    });
+    cy.get('[data-cy$="SaveBar"]').should("exist");
+
+    cy.getBySelector("StudioResourceSelectInput").clear().type("Nav Charlie");
+    cy.getBySelector(`StudioResourceOption-${pages[2].meta.ZUID}`).click();
+    cy.getBySelector("PendingEditsModalDiscard").click();
+    cy.location("search").should("eq", `?path=${pathOf(pages[2])}`);
+
+    // The discard reloads the canvas after a delay, under the refresh
+    // overlay. Once the overlay is gone, that reload has run.
+    cy.getBySelector("StudioPreviewRefreshOverlay").should(
+      "have.css",
+      "pointer-events",
+      "auto"
+    );
+    cy.getBySelector("StudioPreviewRefreshOverlay", { timeout: 30000 }).should(
+      "have.css",
+      "pointer-events",
+      "none"
+    );
+    cy.getBySelector("StudioPreviewFrame")
+      .should("have.attr", "src")
+      .and("include", `${pathOf(pages[2])}?studio=bridge`);
+  });
+
   it("leaves a stale ?model= for a model that has items", () => {
     cy.visit(`/studio?model=${pageset.ZUID}`);
 

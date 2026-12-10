@@ -566,6 +566,10 @@ export const StudioWrapper = () => {
     previewPath,
     variantParam,
   ]);
+  // Read when a delayed reload fires: a discard from the unsaved-edits prompt
+  // schedules it before the switch lands, so it must load the new source.
+  const iframeSrcRef = useRef(iframeSrc);
+  iframeSrcRef.current = iframeSrc;
   const [isNavigating, setIsNavigating] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const refreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -896,31 +900,28 @@ export const StudioWrapper = () => {
     []
   );
 
-  const refreshPreviewFrame = useCallback(
-    (onReloadComplete?: () => void) => {
-      // A merged save refreshes once itself, after both backends have run.
-      if (suppressPreviewRefreshRef.current) {
-        if (onReloadComplete) {
-          previewReloadContinuationRef.current = onReloadComplete;
-        }
-        return;
+  const refreshPreviewFrame = useCallback((onReloadComplete?: () => void) => {
+    // A merged save refreshes once itself, after both backends have run.
+    if (suppressPreviewRefreshRef.current) {
+      if (onReloadComplete) {
+        previewReloadContinuationRef.current = onReloadComplete;
       }
-      previewReloadContinuationRef.current = onReloadComplete || null;
-      // Fade the dark overlay in first, then reload the iframe underneath it
-      // so the blank reload is hidden and edits are blocked until it finishes.
-      setIsRefreshing(true);
-      if (refreshTimeoutRef.current) {
-        clearTimeout(refreshTimeoutRef.current);
+      return;
+    }
+    previewReloadContinuationRef.current = onReloadComplete || null;
+    // Fade the dark overlay in first, then reload the iframe underneath it
+    // so the blank reload is hidden and edits are blocked until it finishes.
+    setIsRefreshing(true);
+    if (refreshTimeoutRef.current) {
+      clearTimeout(refreshTimeoutRef.current);
+    }
+    refreshTimeoutRef.current = setTimeout(() => {
+      refreshTimeoutRef.current = null;
+      if (iframeRef.current) {
+        iframeRef.current.src = iframeSrcRef.current;
       }
-      refreshTimeoutRef.current = setTimeout(() => {
-        refreshTimeoutRef.current = null;
-        if (iframeRef.current) {
-          iframeRef.current.src = iframeSrc;
-        }
-      }, REFRESH_FADE_MS);
-    },
-    [iframeSrc]
-  );
+    }, REFRESH_FADE_MS);
+  }, []);
 
   // Maps a saveItem() response's validation / server errors into the shared
   // fieldErrors UI state and surfaces a notification. Shared by the single-item
