@@ -1784,16 +1784,18 @@ export const StudioWrapper = () => {
     isEmptyModel,
   ]);
 
-  // Settled empty: the model's items loaded and none qualify, the model is
-  // unknown (or not a page or block) once models have loaded, or its items
-  // exist but the redirect to them is not happening.
+  // A `?model=` settles on the empty state when any of these holds.
+  // Unknown, or not a page or block, once models have loaded.
+  const isUnknownModel = !!contentModels && !navigableEmptyModel;
+  // Its items failed to load, or loaded and none qualify.
+  const hasNoItems =
+    isEmptyModelItemsError || emptyModelTarget?.kind === "empty";
+  // Its items exist, but the redirect to them is not happening.
+  const isRedirectHeld =
+    !!emptyModelTarget &&
+    (hasPendingContentChanges || emptyModelRedirectFailed);
   const showEmptyModel =
-    isEmptyModel &&
-    ((!!contentModels && !navigableEmptyModel) ||
-      isEmptyModelItemsError ||
-      emptyModelTarget?.kind === "empty" ||
-      (!!emptyModelTarget &&
-        (hasPendingContentChanges || emptyModelRedirectFailed)));
+    isEmptyModel && (isUnknownModel || hasNoItems || isRedirectHeld);
 
   useEffect(() => {
     if (!usesContentEditing(interactionMode)) return;
