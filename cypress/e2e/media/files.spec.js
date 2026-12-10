@@ -106,16 +106,21 @@ describe("Media Files", () => {
         }).as("failedUpdate");
       });
 
-      it("shows an error toast when saving the title fails", () => {
+      it("shows an error toast and keeps the typed title when saving the title fails", () => {
+        const newTitle = `Failing Title ${uuidv4()}`;
+
         cy.getBySelector("file-modal-title-field")
           .find("textarea:not([aria-hidden])")
           .clear()
-          .type(`Failing Title ${uuidv4()}`);
+          .type(newTitle);
 
         cy.getBySelector("file-modal-save-title-btn").click();
         cy.wait("@failedUpdate");
 
         cy.getBySelector("toast").should("contain", "Simulated update failure");
+        cy.getBySelector("file-modal-title-field")
+          .find("textarea:not([aria-hidden])")
+          .should("have.value", newTitle);
       });
 
       it("keeps the rename dialog open with the typed name and shows an error toast", () => {

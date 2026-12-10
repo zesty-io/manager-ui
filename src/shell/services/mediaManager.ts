@@ -245,10 +245,9 @@ export const mediaManagerApi = createApi({
         body,
       }),
       transformResponse: (res: any) => res,
-      invalidatesTags: (result, error, arg) => [
-        { type: "File", id: arg?.id },
-        "Search",
-      ],
+      invalidatesTags: (result, error, arg) =>
+        // A failed save must not refetch, which would reset the typed title
+        error ? [] : [{ type: "File", id: arg?.id }, "Search"],
     }),
     deleteFile: builder.mutation<
       File,
