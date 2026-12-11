@@ -217,8 +217,6 @@ const StudioAIChat = ({
     onRequestPendingChange?.(isLoading);
     return () => onRequestPendingChange?.(false);
   }, [isLoading, onRequestPendingChange]);
-  // Never called: Studio's Apply goes through onManualApply, and a Studio
-  // turn has no server prompt ZUID to approve.
 
   // Fixed per mount: the panel remounts when the page changes.
   const [chat] = useState<StudioChat>(() => {

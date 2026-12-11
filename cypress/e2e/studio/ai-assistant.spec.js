@@ -1549,6 +1549,26 @@ describe("Studio AI Assistant", () => {
     cy.getBySelector("StudioContentSaveBar").should("not.exist");
   });
 
+  it("does not render a reply's instruction", () => {
+    // Instructions are main-drawer only; the message shows the reply was handled.
+    stubMcp(() =>
+      mcpReply([
+        systemOutput("Here is a friendlier headline."),
+        {
+          type: "SET_VALUE",
+          payload: { refKey: "generated-image", value: "3-e2e000-stub00" },
+          instruction: "Copy this into the hero field.",
+        },
+      ])
+    );
+    openAiPanel();
+    sendPrompt("Generate an image of a harbor");
+
+    cy.getBySelector("AIDrawerGeneratedImage").should("exist");
+    cy.getBySelector("AIDrawerInstruction").should("not.exist");
+    cy.contains("Copy this into the hero field.").should("not.exist");
+  });
+
   describe("canvas selection", () => {
     // The page's view as the bridge maps it: a repeated <img>, a text
     // element, and a background repeated in two inline styles.

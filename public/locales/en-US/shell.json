@@ -28,7 +28,6 @@
   "aiDrawerPlaceholder": "Ask for anything, for example \"Cater my content to a specific audience\"",
   "aiGeneratingContentStatus": "Our AI assistant is generating your content based on your parameters",
   "aiMistakesWarning": "Our AI assistant can make mistakes. Please check important info.",
-  "aiOnlyInContentApp": "Only available in content app.",
   "aiScanningMetaDescription": "Our AI assistant is scanning your content and generating your meta description based on your parameters",
   "aiScanningMetaTitle": "Our AI assistant is scanning your content and generating your meta title based on your parameters",
   "aiWriteContentSubtitle": "Use our AI assistant to write content for you",

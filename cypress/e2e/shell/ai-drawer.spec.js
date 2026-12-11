@@ -16,7 +16,7 @@ describe("AI drawer", () => {
     cy.deleteModel(Cypress.env("modelZUID"));
   });
 
-  describe.skip("availability", () => {
+  describe("availability", () => {
     it("renders the toggle button on every app except Studio", () => {
       cy.visit("/studio");
       cy.getBySelector("AIDrawerToggle").should("not.exist");
@@ -141,14 +141,19 @@ describe("AI drawer", () => {
       );
       cy.wait("@postClient", AI_CLIENT_TIMEOUT);
       cy.wait("@getChat");
-      cy.getBySelector("AIDrawerSetValue").first().should("exist").click();
+      // The drawer only shows the value; nothing is applied to the field.
+      cy.getBySelector("AIDrawerSetValue").should("not.exist");
+      cy.getBySelector("AIDrawerSystemOutput").should(
+        "have.length.greaterThan",
+        0
+      );
       cy.getBySelector("field:page_title")
         .find("input")
         .invoke("val")
-        .should("not.be.empty");
+        .should("not.contain", "sensational");
     });
 
-    it("should be able to generate images and apply them to image fields", () => {
+    it("should be able to generate images without applying them to image fields", () => {
       cy.intercept("GET", "**/chats/*?*").as("getChat");
       cy.intercept("POST", "**/client").as("postClient");
 
@@ -157,10 +162,11 @@ describe("AI drawer", () => {
       );
       cy.wait("@postClient", AI_CLIENT_TIMEOUT);
       cy.wait("@getChat");
-      cy.getBySelector("AIDrawerSetValue").eq(1).should("exist").click();
+      cy.getBySelector("AIDrawerGeneratedImage").should("exist");
+      cy.getBySelector("AIDrawerSetValue").should("not.exist");
       cy.getBySelector("field:page_image")
         .find('[data-cy="mediaItem-container"]')
-        .should("exist");
+        .should("not.exist");
     });
 
     it("should be able to generate blocks", () => {
@@ -175,7 +181,7 @@ describe("AI drawer", () => {
       cy.getBySelector("AIDrawerNavigate").should("exist");
     });
 
-    it("should be able to auto apply generated content", () => {
+    it("has no auto-apply toggle and never writes a reply into a field", () => {
       cy.intercept("GET", "**/chats/*?*").as("getChat");
       cy.intercept("POST", "**/client").as("postClient");
 
@@ -184,23 +190,18 @@ describe("AI drawer", () => {
         .clear()
         .should("have.value", "");
       cy.getBySelector("AIDrawerSettings").click();
-      cy.getBySelector("AIDrawerAutoApplyToggle").click();
+      cy.getBySelector("AIDrawerAutoApplyToggle").should("not.exist");
+      cy.getBySelector("AIDrawerSettings").click();
+
       cy.getBySelector("AIDrawerComposer").type(
         "Generate a title for people who are into fishing for the page_title field{enter}"
       );
       cy.wait("@postClient", AI_CLIENT_TIMEOUT);
       cy.wait("@getChat");
+      cy.getBySelector("AIDrawerSetValue").should("not.exist");
       cy.getBySelector("field:page_title")
         .find("input")
-        .invoke("val")
-        .should("not.be.empty");
-
-      // autoApply lives in AIDrawer, not ChatThread, so it survives every
-      // later ChatThread mount/unmount unless turned back off here - leaving
-      // it on would let later SET_VALUE responses dispatch enqueueAction
-      // against content fields (stealing focus) with no test coverage for it.
-      cy.getBySelector("AIDrawerAutoApplyToggle").click();
-      cy.getBySelector("AIDrawerSettings").click();
+        .should("have.value", "");
     });
 
     it("should return to chat history (not a blank thread) when clearing an existing chat", () => {
@@ -209,7 +210,11 @@ describe("AI drawer", () => {
       // With existing history for this page, clearing goes back to the list
       // instead of a bare empty composer.
       cy.getBySelector("AIDrawerComposer").should("not.exist");
-      cy.getBySelector("ChatHistoryRow").should("have.length", 1);
+      // History spans every page and the dev account is shared, so assert on
+      // this run's own sessions instead of a total.
+      cy.get(`[data-chat-zuid="${Cypress.env("sessionAZuid")}"]`).should(
+        "exist"
+      );
       cy.getBySelector("AIDrawerNewChat").should("exist");
     });
 
@@ -221,7 +226,9 @@ describe("AI drawer", () => {
       cy.contains("No chat history available for").should("exist");
 
       cy.getBySelector("AIDrawerHistorySearch").find("input").clear();
-      cy.getBySelector("ChatHistoryRow").should("have.length", 1);
+      cy.get(`[data-chat-zuid="${Cypress.env("sessionAZuid")}"]`).should(
+        "exist"
+      );
     });
 
     it("New Chat opens an empty composer with a back button and creates a second, independent session", () => {
@@ -254,7 +261,12 @@ describe("AI drawer", () => {
       // "clearing an existing chat" test above.
       cy.getBySelector("AIDrawerBackButton").click();
       cy.getBySelector("AIDrawerComposer").should("not.exist");
-      cy.getBySelector("ChatHistoryRow").should("have.length", 2);
+      cy.get(`[data-chat-zuid="${Cypress.env("sessionAZuid")}"]`).should(
+        "exist"
+      );
+      cy.get(`[data-chat-zuid="${Cypress.env("sessionBZuid")}"]`).should(
+        "exist"
+      );
     });
 
     it("loads each session's own conversation when clicking its history row", () => {
@@ -282,8 +294,9 @@ describe("AI drawer", () => {
       cy.intercept("GET", "**/v1/web/views/*").as("getView");
 
       cy.getBySelector("ContentItemMoreButton").click();
+      // Nothing is applied by the drawer, so the item isn't dirty and there is
+      // no unsaved-changes prompt.
       cy.getBySelector("EditTemplate").click();
-      cy.contains("Don't Save").click();
       cy.wait("@getView");
       cy.getBySelector("AIDrawerEnabled").should("exist");
       cy.getBySelector("AIDrawerComposer").type(
@@ -291,7 +304,14 @@ describe("AI drawer", () => {
       );
       cy.wait("@postClient", AI_CLIENT_TIMEOUT);
       cy.wait("@getChat");
-      cy.getBySelector("AIDrawerSetValue").should("exist");
+      cy.getBySelector("AIDrawerUserInput")
+        .last()
+        .should("contain", "Generate a code with an H1");
+      cy.getBySelector("AIDrawerSystemOutput").should(
+        "have.length.greaterThan",
+        0
+      );
+      cy.getBySelector("AIDrawerSetValue").should("not.exist");
     });
   });
 
@@ -327,9 +347,23 @@ describe("AI drawer", () => {
     ]);
 
     const openDrawerWithReply = (response, beforePrompt = () => {}) => {
-      cy.intercept("GET", "**/chats", { body: { data: [] } });
-      cy.intercept("POST", "**/client", {
-        body: { chatZuid: CHAT_ZUID, data: response, message: "", tools: [] },
+      // Lists the chat once it exists, as the server does; otherwise the
+      // drawer sees a stale session and starts a new chat.
+      let chatCreated = false;
+      cy.intercept("GET", "**/chats", (req) =>
+        req.reply({
+          body: {
+            data: chatCreated
+              ? [{ chatZuid: CHAT_ZUID, title: "Stubbed chat", referer: "" }]
+              : [],
+          },
+        })
+      );
+      cy.intercept("POST", "**/client", (req) => {
+        chatCreated = true;
+        req.reply({
+          body: { chatZuid: CHAT_ZUID, data: response, message: "", tools: [] },
+        });
       }).as("postClient");
       cy.intercept("GET", `**/chats/${CHAT_ZUID}?*`, {
         body: {
@@ -373,23 +407,24 @@ describe("AI drawer", () => {
       cy.contains("Error parsing AI response").should("not.exist");
     });
 
-    it("warns instead of applying a suggestion for a ref not on the page", () => {
+    it("shows a suggestion with no Apply button, and never applies it", () => {
       openDrawerWithReply(CODE_EDITOR_REPLY);
 
-      cy.getBySelector("AIDrawerSetValue").click();
-      cy.getBySelector("toast").should("contain.text", '"code-editor"');
-      cy.getBySelector("AIDrawerSetValue").should("not.be.disabled");
+      cy.getBySelector("AIDrawerSystemOutput").should(
+        "contain.text",
+        "<h1>Hi</h1>"
+      );
+      cy.getBySelector("AIDrawerSetValue").should("not.exist");
+      cy.getBySelector("toast").should("not.exist");
       cy.get("@approve.all").should("have.length", 0);
     });
 
-    it("warns instead of auto-applying a suggestion for a ref not on the page", () => {
-      openDrawerWithReply(CODE_EDITOR_REPLY, () => {
+    it("has no auto-apply toggle in the settings", () => {
+      openDrawerWithReply("Here is a friendlier headline.", () => {
         cy.getBySelector("AIDrawerSettings").click();
-        cy.getBySelector("AIDrawerAutoApplyToggle").find("input").check();
+        cy.getBySelector("AIDrawerLanguageSelect").should("exist");
+        cy.getBySelector("AIDrawerAutoApplyToggle").should("not.exist");
       });
-
-      cy.getBySelector("toast").should("contain.text", '"code-editor"');
-      cy.get("@approve.all").should("have.length", 0);
     });
 
     it("shows a generated image with no Apply and no warning", () => {
@@ -400,23 +435,159 @@ describe("AI drawer", () => {
       cy.getBySelector("toast").should("not.exist");
     });
 
-    it("does not auto-apply a generated image", () => {
-      // The code-editor warning shows that auto-apply ran over the reply.
-      // Only the last of one pass's warnings is shown, so the image goes last.
-      const reply = JSON.stringify([
-        ...JSON.parse(CODE_EDITOR_REPLY),
-        ...JSON.parse(GENERATED_IMAGE_REPLY),
-      ]);
-      openDrawerWithReply(reply, () => {
-        cy.getBySelector("AIDrawerSettings").click();
-        cy.getBySelector("AIDrawerAutoApplyToggle").find("input").check();
+    describe("session persistence", () => {
+      // A client-side route change, as the sidebar links do.
+      const navigateTo = (path) =>
+        cy.window().then((win) => {
+          win.history.pushState({}, "", path);
+          win.dispatchEvent(new PopStateEvent("popstate"));
+        });
+
+      it("keeps the open chat on screen when navigating to another page", () => {
+        openDrawerWithReply("Here is a friendlier headline.");
+        cy.getBySelector("AIDrawerUserInput").should(
+          "contain",
+          "Stubbed prompt"
+        );
+
+        navigateTo("/launchpad");
+        cy.location("pathname").should("eq", "/launchpad");
+        cy.getBySelector("AIDrawerEnabled").should("exist");
+        cy.getBySelector("AIDrawerUserInput").should(
+          "contain",
+          "Stubbed prompt"
+        );
+        cy.getBySelector("AIDrawerMessage").should(
+          "contain.text",
+          "Here is a friendlier headline."
+        );
+        cy.getBySelector("ChatHistoryRow").should("not.exist");
+        cy.window().then((win) => {
+          expect(win.localStorage.getItem("ai-drawer-chatZUID")).to.equal(
+            JSON.stringify(CHAT_ZUID)
+          );
+        });
       });
 
-      cy.getBySelector("AIDrawerGeneratedImage").should("exist");
-      cy.getBySelector("toast")
-        .should("contain.text", '"code-editor"')
-        .and("not.contain.text", '"generated-image"');
-      cy.get("@approve.all").should("have.length", 0);
+      it("restores the stored chat after a reload on a different page", () => {
+        openDrawerWithReply("Here is a friendlier headline.");
+        cy.getBySelector("AIDrawerUserInput").should("exist");
+
+        cy.visit("/launchpad");
+        cy.getBySelector("AIDrawerEnabled").should("exist");
+        cy.wait("@getChat");
+        cy.getBySelector("AIDrawerUserInput").should(
+          "contain",
+          "Stubbed prompt"
+        );
+      });
+
+      it("clears the stored chat when going back to history", () => {
+        openDrawerWithReply("Here is a friendlier headline.");
+        cy.getBySelector("AIDrawerBackButton").click();
+
+        cy.getBySelector("ChatHistoryRow").should("have.length", 1);
+        cy.window().then((win) => {
+          expect(win.localStorage.getItem("ai-drawer-chatZUID")).to.equal(null);
+        });
+        navigateTo("/launchpad");
+        cy.getBySelector("ChatHistoryRow").should("have.length", 1);
+        cy.getBySelector("AIDrawerUserInput").should("not.exist");
+      });
+
+      it("starts a new chat when the stored chat no longer exists", () => {
+        cy.intercept("GET", "**/chats", {
+          body: {
+            data: [{ chatZuid: "e2e-other-chat", title: "Other", referer: "" }],
+          },
+        });
+        cy.intercept("GET", "**/chats/e2e-gone-chat?*", { statusCode: 404 });
+        cy.clearLocalStorage();
+        cy.visit("/launchpad", {
+          onBeforeLoad: (win) =>
+            win.localStorage.setItem(
+              "ai-drawer-chatZUID",
+              JSON.stringify("e2e-gone-chat")
+            ),
+        });
+        cy.getBySelector("AIDrawerToggle").click();
+
+        cy.getBySelector("AIDrawerComposer").should("exist");
+        cy.getBySelector("AIDrawerUserInput").should("not.exist");
+        cy.getBySelector("AIDrawerBackButton").should("exist");
+        cy.window().then((win) => {
+          expect(win.localStorage.getItem("ai-drawer-chatZUID")).to.equal(null);
+        });
+      });
+    });
+
+    describe("instructions", () => {
+      const INSTRUCTION = "Paste this into the page title field.";
+      const NAVIGATE_INSTRUCTION = "Open the new block to review it.";
+
+      it("shows a SET_VALUE reply's instruction under its value", () => {
+        openDrawerWithReply(
+          JSON.stringify([
+            {
+              type: "SET_VALUE",
+              payload: { refKey: "page_title", value: "A friendlier headline" },
+              instruction: INSTRUCTION,
+            },
+          ])
+        );
+
+        cy.getBySelector("AIDrawerInstruction").should(
+          "have.text",
+          INSTRUCTION
+        );
+        cy.getBySelector("AIDrawerSetValue").should("not.exist");
+      });
+
+      it("shows a NAVIGATE reply's instruction above the Navigate button", () => {
+        openDrawerWithReply(
+          JSON.stringify([
+            { type: "SYSTEM_OUTPUT", payload: { value: "Block generated" } },
+            {
+              type: "NAVIGATE",
+              payload: { path: "/blocks" },
+              instruction: NAVIGATE_INSTRUCTION,
+            },
+          ])
+        );
+
+        cy.getBySelector("AIDrawerInstruction").should(
+          "have.text",
+          NAVIGATE_INSTRUCTION
+        );
+        cy.getBySelector("AIDrawerNavigate").should("exist");
+      });
+
+      it("renders nothing for a reply without an instruction", () => {
+        openDrawerWithReply(CODE_EDITOR_REPLY);
+
+        cy.getBySelector("AIDrawerSystemOutput").should("exist");
+        cy.getBySelector("AIDrawerInstruction").should("not.exist");
+      });
+
+      it("ignores an instruction that is blank or not a string", () => {
+        openDrawerWithReply(
+          JSON.stringify([
+            {
+              type: "SET_VALUE",
+              payload: { refKey: "page_title", value: "First" },
+              instruction: "   ",
+            },
+            {
+              type: "SET_VALUE",
+              payload: { refKey: "page_title", value: "Second" },
+              instruction: { text: "nope" },
+            },
+          ])
+        );
+
+        cy.getBySelector("AIDrawerSystemOutput").should("have.length", 2);
+        cy.getBySelector("AIDrawerInstruction").should("not.exist");
+      });
     });
 
     it("generates alt text for a generated image and saves it to the file", () => {
@@ -625,8 +796,15 @@ describe("AI drawer", () => {
       ).as("upload");
     };
 
-    const stubChat = ({ inputArtifacts, delay = 0 } = {}) => {
-      cy.intercept("GET", "**/chats", { body: { data: [] } });
+    const stubChat = ({ inputArtifacts, delay = 0, listed = false } = {}) => {
+      // A stored chat missing from the list is treated as stale.
+      cy.intercept("GET", "**/chats", {
+        body: {
+          data: listed
+            ? [{ chatZuid: CHAT_ZUID, title: "Stubbed chat", referer: "" }]
+            : [],
+        },
+      });
       cy.intercept("POST", "**/client", {
         body: { chatZuid: CHAT_ZUID, data: "Noted.", message: "", tools: [] },
       }).as("postClient");
@@ -660,7 +838,7 @@ describe("AI drawer", () => {
           onBeforeLoad: (win) => {
             if (chatZUID) {
               win.localStorage.setItem(
-                `ai-drawer-${pathname}-chatZUID`,
+                "ai-drawer-chatZUID",
                 JSON.stringify(chatZUID)
               );
             }
@@ -868,6 +1046,7 @@ describe("AI drawer", () => {
     it("shows a reloaded prompt's attached images", () => {
       stubMediaLibrary();
       stubChat({
+        listed: true,
         inputArtifacts: [
           {
             type: "image",
