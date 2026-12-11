@@ -1,6 +1,5 @@
 import { Fragment, useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import cx from "classnames";
 import { Box, CircularProgress, Typography } from "@mui/material";
 import iphone14 from "../../../../../public/images/iphone-14.png";
 import iphone14cam from "../../../../../public/images/iphone-14-camera.png";
@@ -10,7 +9,39 @@ import ipad from "../../../../../public/images/ipad.png";
 import pixel7 from "../../../../../public/images/pixel-7.png";
 import pixel7cam from "../../../../../public/images/pixel-7-camera.png";
 
-import styles from "./Frame.less";
+const blurSx = { filter: "blur(3px)" };
+const screenSx = { width: "100%", height: "100%", position: "relative" };
+const cameraSx = { position: "absolute", zIndex: 1 };
+const webContentSx = { height: "100%", width: "100%", overflow: "hidden" };
+
+// Landscape container metrics per device: the screen size turned sideways,
+// shifted back into the device image after the 90deg rotation.
+const landscapeSx = {
+  iphone14: {
+    width: "842px",
+    height: "389px",
+    marginLeft: "-227px",
+    marginTop: "226px",
+  },
+  iphone14pro: {
+    width: "845px",
+    height: "390px",
+    marginLeft: "-227px",
+    marginTop: "227px",
+  },
+  ipad: {
+    width: "1367px",
+    height: "1027px",
+    marginLeft: "-170px",
+    marginTop: "170px",
+  },
+  pixel7: {
+    width: "1322px",
+    height: "617px",
+    marginLeft: "-353px",
+    marginTop: "353px",
+  },
+};
 
 const LoadingComponent = ({ noDomain }) => {
   const { t } = useTranslation();
@@ -44,10 +75,8 @@ const getTemplates = (t) => ({
   NoTemplate: {
     option: t("activePreview.noTemplate"),
     template: () => (
-      <div className={styles.NoDomain}>
-        <h1 className={styles.headline}>
-          {t("activePreview.noTemplateSelected")}
-        </h1>
+      <div>
+        <h1>{t("activePreview.noTemplateSelected")}</h1>
       </div>
     ),
   },
@@ -84,31 +113,32 @@ const getTemplates = (t) => ({
             marginTop: "16px",
           }}
         >
-          <div
-            className={styles.screen}
+          <Box
+            sx={screenSx}
             style={{
               width: "389px",
               height: "842px",
               padding: "21px 0 0 24px",
             }}
           >
-            <img
-              className={styles.camera}
+            <Box
+              component="img"
+              sx={cameraSx}
               src={iphone14cam}
               style={{
                 left: "132px",
                 top: "19px",
               }}
             />
-            <div
-              className={styles.webContent}
+            <Box
+              sx={webContentSx}
               style={{
                 borderRadius: "47px",
               }}
             >
               {props.partial()}
-            </div>
-          </div>
+            </Box>
+          </Box>
         </div>
       );
     },
@@ -139,31 +169,32 @@ const getTemplates = (t) => ({
             marginTop: "16px",
           }}
         >
-          <div
-            className={styles.screen}
+          <Box
+            sx={screenSx}
             style={{
               padding: "19px 0 0 22px",
               width: "390px",
               height: "845px",
             }}
           >
-            <img
-              className={styles.camera}
+            <Box
+              component="img"
+              sx={cameraSx}
               src={iphone14proCam}
               style={{
                 left: "154px",
                 top: "30px",
               }}
             />
-            <div
-              className={styles.webContent}
+            <Box
+              sx={webContentSx}
               style={{
                 borderRadius: "53px",
               }}
             >
               {props.partial()}
-            </div>
-          </div>
+            </Box>
+          </Box>
         </div>
       );
     },
@@ -194,8 +225,8 @@ const getTemplates = (t) => ({
             marginTop: "16px",
           }}
         >
-          <div
-            className={styles.screen}
+          <Box
+            sx={screenSx}
             style={{
               width: "1027px",
               height: "1367px",
@@ -203,15 +234,15 @@ const getTemplates = (t) => ({
               padding: "50px 0 0 46px",
             }}
           >
-            <div
-              className={styles.webContent}
+            <Box
+              sx={webContentSx}
               style={{
                 borderRadius: "22px",
               }}
             >
               {props.partial()}
-            </div>
-          </div>
+            </Box>
+          </Box>
         </div>
       );
     },
@@ -242,31 +273,32 @@ const getTemplates = (t) => ({
             marginTop: "16px",
           }}
         >
-          <div
-            className={styles.screen}
+          <Box
+            sx={screenSx}
             style={{
               padding: "25px 0 0 13px",
               height: "1322px",
               width: "617px",
             }}
           >
-            <img
-              className={styles.camera}
+            <Box
+              component="img"
+              sx={cameraSx}
               src={pixel7cam}
               style={{
                 left: "306px",
                 top: "37px",
               }}
             />
-            <div
-              className={styles.webContent}
+            <Box
+              sx={webContentSx}
               style={{
                 borderRadius: "25px",
               }}
             >
               {props.partial()}
-            </div>
-          </div>
+            </Box>
+          </Box>
         </div>
       );
     },
@@ -289,12 +321,14 @@ export function Frame(props) {
     <Fragment>
       {props.device === "fullscreen" ? (
         <>
-          <iframe
-            className={cx(
-              styles.Frame,
-              props.blur ? styles.Blur : null
-              // frameLoading ? styles.FrameLoading : null
-            )}
+          <Box
+            component="iframe"
+            sx={{
+              position: "relative",
+              height: "100%",
+              width: "100%",
+              ...(props.blur && blurSx),
+            }}
             src={routePath}
             scrolling="yes"
             frameBorder="0"
@@ -316,25 +350,38 @@ export function Frame(props) {
             isLandscape: props.rotate,
             partial: () => {
               return (
-                <div
-                  className={cx(
-                    styles.iframeContainer,
-                    props.rotate ? styles.landscape : styles.portrait,
-                    styles[props.device]
-                  )}
+                <Box
+                  sx={
+                    props.rotate
+                      ? {
+                          transform: "rotate(90deg)",
+                          ...landscapeSx[props.device],
+                        }
+                      : {
+                          transform: "rotate(0deg)",
+                          height: "100%",
+                          width: "100%",
+                        }
+                  }
                   style={{
                     overflow: "hidden",
                     position: "relative",
                   }}
                 >
-                  <iframe
+                  <Box
+                    component="iframe"
                     key={props.device}
-                    className={cx(
-                      styles.Frame,
-                      props.blur ? styles.Blur : null,
-                      // frameLoading ? styles.FrameLoading : null,
-                      styles.Device
-                    )}
+                    sx={{
+                      position: "absolute",
+                      top: 0,
+                      bottom: 0,
+                      height: "100%",
+                      // pushes the scrollbar out of view to mimic a mobile device
+                      width: "calc(100% + 15px)",
+                      overflowY: "scroll",
+                      backgroundSize: "50%",
+                      ...(props.blur && blurSx),
+                    }}
                     style={{
                       transform: `scale(${props.zoom})`,
                       width: `${100 / props.zoom}%`,
@@ -351,7 +398,7 @@ export function Frame(props) {
                   {loading && (
                     <LoadingComponent noDomain={props?.domain !== "error"} />
                   )}
-                </div>
+                </Box>
               );
             },
           })}
