@@ -88,20 +88,22 @@ describe("Studio Blocks", () => {
 
   const HOST_COMMAND = "E2E_HOST_COMMAND";
   const serveEchoCanvas = () =>
-    cy.intercept(
-      { method: "GET", url: /[?&]studio=bridge/ },
-      {
-        headers: { "content-type": "text/html" },
-        body:
-          "<!doctype html><html><body><p>canvas</p><script>" +
-          "window.addEventListener('message',function(e){" +
-          "var d=e.data;if(!d||d.source!=='zesty-studio-host')return;" +
-          "parent.postMessage({source:'studio-bridge',message:{type:'" +
-          HOST_COMMAND +
-          "',payload:d.message.payload}},'*');});" +
-          "</script></body></html>",
-      }
-    );
+    cy
+      .intercept(
+        { method: "GET", url: /[?&]studio=bridge/ },
+        {
+          headers: { "content-type": "text/html" },
+          body:
+            "<!doctype html><html><body><p>canvas</p><script>" +
+            "window.addEventListener('message',function(e){" +
+            "var d=e.data;if(!d||d.source!=='zesty-studio-host')return;" +
+            "parent.postMessage({source:'studio-bridge',message:{type:'" +
+            HOST_COMMAND +
+            "',payload:d.message.payload}},'*');});" +
+            "</script></body></html>",
+        }
+      )
+      .as("echoCanvas");
 
   // Records the echoed commands, and answers each historyRestore as the
   // bridge would.
@@ -570,6 +572,47 @@ describe("Studio Blocks", () => {
 
     cy.getBySelector("StudioUndoButton").click();
     cy.getBySelector("StudioLayoutSaveBar").should("not.exist");
+    dragLayersRow("1", "2");
+    hostCommands("moveLayoutElement").should("have.length", 1);
+  });
+
+  it("releases the reorder lock once the insert is saved", () => {
+    readyWithSource();
+    postBridgeMessage({ type: "LAYERS_TREE", tree: LAYERS_TREE() });
+    openVariants();
+    dropOnCanvas({ codeId: viewZUID, layoutId: "2", position: "after" });
+    cy.get("@echoCanvas.all").then((loads) => {
+      cy.wrap(loads.length).as("canvasLoads");
+    });
+    savedLayoutCode().should(
+      "eq",
+      `<div>One</div>\n<div>Two</div>\n${PARSLEY}`
+    );
+    cy.getBySelector("StudioLayoutSaveBar").should("not.exist");
+    // The save reloads the canvas, which comes back with the saved file.
+    cy.get("@canvasLoads").then((before) => {
+      cy.get("@echoCanvas.all").should("have.length", before + 1);
+    });
+    bridgeReady(["history", "blockInsert"]);
+    postBridgeMessage({
+      type: "TEMPLATE_SOURCE_MAP",
+      templateSourceByCodeId: { [viewZUID]: `${LAYOUT_SOURCE}\n${PARSLEY}` },
+    });
+    postBridgeMessage({ type: "LAYERS_TREE", tree: LAYERS_TREE() });
+
+    // A later edit stages the region again, saved include and all.
+    postBridgeMessage({
+      type: "LAYOUT_CONTENT_UPDATE",
+      codeId: viewZUID,
+      layoutId: "1",
+      innerHtml: "One edited",
+    });
+    cy.getBySelector("StudioLayoutSaveBar").should("exist");
+    cy.get(`[data-cy="StudioLayersRow"][data-node-id="${viewZUID}:1"]`).should(
+      "have.attr",
+      "draggable",
+      "true"
+    );
     dragLayersRow("1", "2");
     hostCommands("moveLayoutElement").should("have.length", 1);
   });

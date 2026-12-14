@@ -666,7 +666,7 @@
   "studioBlockAdded": "ब्लॉक जोड़ा गया। पेज पर देखने के लिए सहेजें।",
   "studioBlockAddedDismissAriaLabel": "खारिज करें",
   "studioBlockVariantsEmpty": "कोई वेरिएंट नहीं",
-  "studioBlocksBackAriaLabel": "ब्लॉक पर वापस जाएँ",
+  "studioBlocksBackAriaLabel": "ब्लॉकों पर वापस जाएँ",
   "studioBlocksButton": "ब्लॉक",
   "studioBlocksEmpty": "कोई ब्लॉक नहीं",
   "studioBlocksPanelCloseAriaLabel": "ब्लॉक पैनल बंद करें",

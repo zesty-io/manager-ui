@@ -1166,6 +1166,8 @@ export const StudioWrapper = () => {
   );
   const handleBlockDropTarget = useCallback(
     (target: BlockDropTarget | null) => {
+      // Nothing asked is still unanswered: a late reply from an earlier drag.
+      if (blockDropAnsweredRef.current >= blockDropSentRef.current) return;
       blockDropAnsweredRef.current += 1;
       blockDropTargetRef.current = target;
       if (blockDropAnsweredRef.current >= blockDropSentRef.current) {
