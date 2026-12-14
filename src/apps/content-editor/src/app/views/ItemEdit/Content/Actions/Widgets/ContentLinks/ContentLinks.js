@@ -15,18 +15,13 @@ import { PreviewUrl } from "./PreviewUrl";
 import { LiveUrl } from "./LiveUrl";
 import { InstantUrl } from "./InstantUrl";
 
-import styles from "./ContentLinks.less";
 import { useTranslation } from "react-i18next";
 
 export const ContentLinks = memo(function ContentLinks(props) {
   const { t } = useTranslation();
   return (
     <Fragment>
-      <Card
-        className={styles.ContentLinks}
-        sx={{ mb: 3, backgroundColor: "transparent" }}
-        elevation={0}
-      >
+      <Card sx={{ mb: 3, backgroundColor: "transparent" }} elevation={0}>
         <CardHeader
           sx={{
             p: 0,
@@ -46,7 +41,6 @@ export const ContentLinks = memo(function ContentLinks(props) {
           title={t("content.itemEditLinksTitle")}
         ></CardHeader>
         <CardContent
-          className={styles.Content}
           sx={{
             p: 0,
             pt: 2,
@@ -69,7 +63,14 @@ export const ContentLinks = memo(function ContentLinks(props) {
               ))}
             </Stack>
           ) : (
-            <List>
+            <List
+              sx={{
+                p: 0,
+                "& li": { mb: 0.5 },
+                // `&&` so this beats FontAwesome's `.svg-inline--fa.fa-w-N` width
+                "&& li svg": { width: 16 },
+              }}
+            >
               {props.item?.web?.path && (
                 <Fragment>
                   <ListItem
