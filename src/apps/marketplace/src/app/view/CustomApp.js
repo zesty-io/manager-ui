@@ -1,5 +1,5 @@
 import Cookies from "js-cookie";
-import { forwardRef, useEffect, useRef, useState } from "react";
+import { forwardRef, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDispatch, useSelector } from "react-redux";
 import { Route, Switch } from "react-router";
@@ -40,6 +40,7 @@ export default function CustomApp() {
 function LoadApp(props) {
   const { t } = useTranslation();
   const dispatch = useDispatch();
+  // withDAM posts the picked images back to the Freestyle frame through this ref.
   const frame = useRef();
   const app = useSelector((state) =>
     state.apps.installed.find((app) => app.ZUID === props.match.params.zuid)
@@ -50,29 +51,13 @@ function LoadApp(props) {
 
   const freestyleAppZUID = "80-d8abaff6ef-wxs830";
 
-  useEffect(() => {
-    if (frame.current) {
-      // TODO need too rethink this. The goal was to allow posting messages from other locations within core
-      // but if not handled properly the reference to the frame could be a memory leak
-      // dispatch(registerFrame({
-      //   zuid: app.zuid,
-      //   frame: frame.current
-      // }));
-
-      frame.current.addEventListener("load", () => {
-        // Send users session into frame on load
-        frame.current?.contentWindow.postMessage(
-          {
-            source: "zesty",
-            sessionToken,
-            instance,
-            payload: {},
-          },
-          app.url
-        );
-      });
-    }
-  }, [frame.current, app]);
+  // One handshake per iframe load, including reloads the app does itself.
+  const sendHandshake = (event) => {
+    event.currentTarget.contentWindow?.postMessage(
+      { source: "zesty", sessionToken, instance, payload: {} },
+      app.url
+    );
+  };
 
   return app ? (
     <Box>
@@ -81,6 +66,7 @@ function LoadApp(props) {
           src={app.url}
           key={app.ZUID}
           ref={frame}
+          onLoad={sendHandshake}
           frameBorder="0"
           allow="clipboard-write"
           scrolling="yes"
@@ -89,7 +75,7 @@ function LoadApp(props) {
         <iframe
           src={app.url}
           key={app.ZUID}
-          ref={frame}
+          onLoad={sendHandshake}
           frameBorder="0"
           allow="clipboard-write"
           scrolling="yes"
