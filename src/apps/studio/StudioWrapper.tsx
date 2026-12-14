@@ -109,6 +109,10 @@ import {
 
 const drawerWidth = 440;
 
+// How long a block dropped on the canvas waits for the bridge to say where
+// it lands, when that answer is still on its way.
+const BLOCK_DROP_WAIT_MS = 200;
+
 // Duration the dark refresh overlay takes to fade in/out. Kept in sync with
 // the `transition` on the overlay in StudioPreview.
 const REFRESH_FADE_MS = 200;
@@ -1139,15 +1143,20 @@ export const StudioWrapper = () => {
       ),
     []
   );
-  // Where a block dragged over the canvas would land, as the bridge last
-  // answered. Kept only while the drag is over the canvas, so a reply still in
-  // flight when it left cannot be dropped on.
+  // Where a block dragged over the canvas would land: the bridge's latest
+  // answer, and how many of the questions sent it has answered. A drop that
+  // lands while one is still unanswered waits for it (BLOCK_DROP_WAIT_MS).
   const blockDropTargetRef = useRef<BlockDropTarget | null>(null);
-  const blockDropHoveringRef = useRef(false);
+  const blockDropSentRef = useRef(0);
+  const blockDropAnsweredRef = useRef(0);
+  const blockDropWaiterRef = useRef<null | (() => void)>(null);
   const handleBlockDropTarget = useCallback(
     (target: BlockDropTarget | null) => {
-      if (!blockDropHoveringRef.current) return;
+      blockDropAnsweredRef.current += 1;
       blockDropTargetRef.current = target;
+      if (blockDropAnsweredRef.current >= blockDropSentRef.current) {
+        blockDropWaiterRef.current?.();
+      }
     },
     []
   );
@@ -1214,6 +1223,35 @@ export const StudioWrapper = () => {
     onBeforeLayoutWrite: handleBeforeLayoutWrite,
   });
   const hasPendingLayoutChanges = pendingLayoutCodeIds.length > 0;
+
+  // Block includes staged per region, with how often each already occurred
+  // there. A region holding one is not reordered until save: a reorder
+  // re-inserts the region's layout elements as one run, which would move the
+  // include in source while the canvas placeholder stays put. Read back from
+  // the staged source, so undo, discard and save release the region on their
+  // own.
+  const blockInsertsRef = useRef(
+    new Map<string, { parsley: string; countBefore: number }[]>()
+  );
+  const countOccurrences = (source: string, text: string) =>
+    source.split(text).length - 1;
+  const isReorderLockedByBlock = useCallback(
+    (codeId: string) => {
+      const inserts = blockInsertsRef.current.get(codeId);
+      if (!inserts?.length) return false;
+      const { source, region } = getLayoutRegionSnapshot(codeId);
+      if (!region || typeof source !== "string") {
+        // Nothing staged: saved or discarded.
+        blockInsertsRef.current.delete(codeId);
+        return false;
+      }
+      return inserts.some(
+        ({ parsley, countBefore }) =>
+          countOccurrences(source, parsley) > countBefore
+      );
+    },
+    [getLayoutRegionSnapshot]
+  );
   const canPublishPendingLayout = useMultiPermission(
     "PUBLISH",
     pendingLayoutCodeIds
@@ -1837,6 +1875,7 @@ export const StudioWrapper = () => {
     selectedLayout,
     inspectorSelection,
     dndDisabled: isSavingLayout || isRefreshing,
+    isReorderLocked: isReorderLockedByBlock,
   });
 
   // The tree describes the current document — drop it whenever the iframe
@@ -2639,16 +2678,19 @@ export const StudioWrapper = () => {
     setIsBlocksPanelOpen((open) => !open);
   }, [isBlocksPanelOpen]);
 
-  const handleBlockDragEnd = useCallback(() => {
-    blockDropHoveringRef.current = false;
+  const handleBlockDragStart = useCallback((block: StudioDraggingBlock) => {
     blockDropTargetRef.current = null;
-    setDraggingBlock(null);
+    setDraggingBlock(block);
   }, []);
+  // The drop has already taken what it needs; a reply it waits on still
+  // arrives after this.
+  const handleBlockDragEnd = useCallback(() => setDraggingBlock(null), []);
 
-  // The last placeholder posted, with its region as it was before the insert,
-  // so a refusal can put the source back.
+  // The last placeholder posted, with its step and its region as it was
+  // before the insert, so a refusal can take the insert back.
   const lastBlockInsertRef = useRef<{
     placeholderId: string;
+    stepId: number | null;
     codeId: string;
     before: ReturnType<typeof getLayoutRegionSnapshot>;
   } | null>(null);
@@ -2657,9 +2699,12 @@ export const StudioWrapper = () => {
     if (!last || last.placeholderId !== placeholderId) return;
     lastBlockInsertRef.current = null;
     setShowBlockSaveSnackbar(false);
-    // Undo is the insert's own step. Without history, put the region back.
-    if (historyEnabled && studioHistory.canUndo) studioHistory.undo();
-    else restoreLayoutRegions({ [last.codeId]: last.before });
+    // The canvas never showed the insert, so it is discarded rather than
+    // undone: nothing to restore there, and nothing left to redo. Without
+    // that step (no history, or something newer on top), put the region back.
+    const discarded =
+      last.stepId !== null && studioHistory.discardTopStep(last.stepId);
+    if (!discarded) restoreLayoutRegions({ [last.codeId]: last.before });
   };
 
   // Template first, canvas second, as handleAddLink: the placeholder is posted
@@ -2668,20 +2713,28 @@ export const StudioWrapper = () => {
     (target: BlockDropTarget, block: StudioDraggingBlock) => {
       if (!blocksAllowed || blockDropDisabled) return;
       const before = getLayoutRegionSnapshot(target.codeId);
-      historyRef.current?.beginStep("block");
+      const parsley = buildBlockParsley(block.modelName, block.variantZUID);
+      const stepId = historyRef.current?.beginStep("block") ?? null;
       const inserted = handleLayoutInsertBlock(
         target.codeId,
         target.layoutId,
         target.position,
-        buildBlockParsley(block.modelName, block.variantZUID)
+        parsley
       );
       if (inserted) {
         const placeholderId = uuidv4();
         lastBlockInsertRef.current = {
           placeholderId,
+          stepId,
           codeId: target.codeId,
           before,
         };
+        const inserts = blockInsertsRef.current.get(target.codeId) || [];
+        inserts.push({
+          parsley,
+          countBefore: countOccurrences(before.source || "", parsley),
+        });
+        blockInsertsRef.current.set(target.codeId, inserts);
         postCommandToBridge({
           action: "insertBlockPlaceholder",
           codeId: target.codeId,
@@ -2704,27 +2757,40 @@ export const StudioWrapper = () => {
     ]
   );
 
+  const insertBlockRef = useRef(insertBlock);
+  insertBlockRef.current = insertBlock;
+
   const handleCanvasBlockHover = useCallback(
     (x: number, y: number) => {
-      blockDropHoveringRef.current = true;
-      // A bridge that throws never replies; an answer for an earlier point
-      // must not stand in for this one.
-      blockDropTargetRef.current = null;
+      blockDropSentRef.current += 1;
       postCommandToBridge({ action: "blockDropTargetAt", x, y });
     },
     [postCommandToBridge]
   );
+  // Only the line goes: a reply still in flight is counted when it lands.
   const handleCanvasBlockLeave = useCallback(() => {
-    blockDropHoveringRef.current = false;
-    blockDropTargetRef.current = null;
     postCommandToBridge({ action: "clearBlockDropTarget" });
   }, [postCommandToBridge]);
   const handleCanvasBlockDrop = useCallback(() => {
-    const target = blockDropTargetRef.current;
-    handleCanvasBlockLeave();
-    if (target && draggingBlock) insertBlock(target, draggingBlock);
+    const block = draggingBlock;
+    postCommandToBridge({ action: "clearBlockDropTarget" });
     setDraggingBlock(null);
-  }, [draggingBlock, handleCanvasBlockLeave, insertBlock]);
+    if (!block) return;
+    // The answer for where the pointer is now may still be on its way. Wait
+    // for it, briefly; a bridge that never answers (it threw) drops nothing.
+    const settle = (answered: boolean) => {
+      clearTimeout(timer);
+      blockDropWaiterRef.current = null;
+      const target = blockDropTargetRef.current;
+      if (answered && target) insertBlockRef.current(target, block);
+    };
+    const timer = setTimeout(() => settle(false), BLOCK_DROP_WAIT_MS);
+    if (blockDropAnsweredRef.current >= blockDropSentRef.current) {
+      settle(true);
+      return;
+    }
+    blockDropWaiterRef.current = () => settle(true);
+  }, [draggingBlock, postCommandToBridge]);
 
   const canInsertBlockInLayers = useCallback(
     (nodeId: string) => {
@@ -3011,7 +3077,7 @@ export const StudioWrapper = () => {
               <StudioBlocksPanel
                 drawerWidth={drawerWidth}
                 onClose={() => setIsBlocksPanelOpen(false)}
-                onVariantDragStart={setDraggingBlock}
+                onVariantDragStart={handleBlockDragStart}
                 onVariantDragEnd={handleBlockDragEnd}
               />
             ) : showAiPanel ? (

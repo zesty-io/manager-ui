@@ -116,7 +116,9 @@ export const StudioBlocksPanel = ({
   // Offscreen chip the browser snapshots as the drag image.
   const dragChipRef = useRef<HTMLDivElement | null>(null);
 
-  const { data: models, isLoading: isLoadingModels } =
+  // currentData, not data: data keeps the previous answer while a new one
+  // loads, which would show one block's variants under another's name.
+  const { currentData: models, isFetching: isFetchingModels } =
     useGetContentModelsQuery();
   const blocks = useMemo(
     () =>
@@ -126,7 +128,7 @@ export const StudioBlocksPanel = ({
     [models]
   );
 
-  const { data: variants, isLoading: isLoadingVariants } =
+  const { currentData: variants, isFetching: isFetchingVariants } =
     useGetContentModelItemsQuery(
       { modelZUID: selectedBlock?.ZUID ?? "" },
       { skip: !selectedBlock }
@@ -158,7 +160,7 @@ export const StudioBlocksPanel = ({
 
   const renderBody = () => {
     if (!selectedBlock) {
-      if (isLoadingModels) return <RowsLoading />;
+      if (!models && isFetchingModels) return <RowsLoading />;
       if (!blocks.length) {
         return (
           <Typography variant="body2" color="text.secondary">
@@ -177,7 +179,7 @@ export const StudioBlocksPanel = ({
       ));
     }
 
-    if (isLoadingVariants) return <RowsLoading />;
+    if (!variants && isFetchingVariants) return <RowsLoading />;
     if (!variants?.length) {
       return (
         <Typography variant="body2" color="text.secondary">

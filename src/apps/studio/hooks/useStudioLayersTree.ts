@@ -91,6 +91,9 @@ type Args = {
   selectedLayout: LayoutSelection | null;
   inspectorSelection: InspectorSelection | null;
   dndDisabled: boolean;
+  // A region that may not be reordered for now: it holds an unsaved block
+  // insert, which a reorder would move in source but not on the canvas.
+  isReorderLocked?: (codeId: string) => boolean;
 };
 
 // Content rows the tree treats as "the element's text": a static text run, or a
@@ -297,6 +300,7 @@ export const useStudioLayersTree = ({
   selectedLayout,
   inspectorSelection,
   dndDisabled,
+  isReorderLocked,
 }: Args) => {
   const { t } = useTranslation();
   const [tree, setTree] = useState<LayersTreeNode[] | null>(null);
@@ -825,6 +829,12 @@ export const useStudioLayersTree = ({
       // before/after a region root would move the element outside its code
       // region, so require a codeId on the target either way.
       if (!target.codeId) return false;
+      if (
+        isReorderLocked?.(source.codeId) ||
+        isReorderLocked?.(target.codeId)
+      ) {
+        return false;
+      }
 
       // A node can't be dropped into its own subtree.
       let parent = parentById.get(targetId) || null;
@@ -843,19 +853,19 @@ export const useStudioLayersTree = ({
 
       return true;
     },
-    [dndDisabled, interactionMode, nodeById, parentById]
+    [dndDisabled, interactionMode, isReorderLocked, nodeById, parentById]
   );
 
-  // How many element rows carry each layout id. An element repeated by a loop
-  // renders once per pass under one id, and a block written beside it would
-  // be written inside the loop.
+  // How many element rows carry each layout id, across every region, as the
+  // bridge counts it. An element repeated by a loop renders once per pass
+  // under one id, and a block written beside it would be written inside the
+  // loop.
   const layoutIdCounts = useMemo(() => {
     const counts = new Map<string, number>();
     const count = (nodes: LayersTreeNode[]) =>
       nodes.forEach((node) => {
-        if (node.kind === "element" && node.codeId && node.layoutId) {
-          const key = `${node.codeId}:${node.layoutId}`;
-          counts.set(key, (counts.get(key) || 0) + 1);
+        if (node.kind === "element" && node.layoutId) {
+          counts.set(node.layoutId, (counts.get(node.layoutId) || 0) + 1);
         }
         count(node.children);
       });
@@ -872,9 +882,7 @@ export const useStudioLayersTree = ({
       const target = nodeById.get(targetId);
       if (!target || target.kind !== "element") return null;
       if (!target.codeId || !target.layoutId) return null;
-      if (layoutIdCounts.get(`${target.codeId}:${target.layoutId}`) !== 1) {
-        return null;
-      }
+      if (layoutIdCounts.get(target.layoutId) !== 1) return null;
       return { codeId: target.codeId, layoutId: target.layoutId };
     },
     [dndDisabled, interactionMode, layoutIdCounts, nodeById]

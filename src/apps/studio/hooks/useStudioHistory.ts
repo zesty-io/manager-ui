@@ -356,12 +356,13 @@ export const useStudioHistory = (args: Args) => {
 
   // Brackets one gesture that writes several targets at once — a reorder
   // across regions, a link add or remove, an image pick, an AI turn.
+  // Returns the id of the step it opened, or null when it opened none.
   const beginStep = useCallback(
-    (kind: string, fromBridge = false) => {
-      if (!isRecording()) return;
+    (kind: string, fromBridge = false): number | null => {
+      if (!isRecording()) return null;
       closeStep({ snapshot: !fromBridge });
-      if (openRef.current) return;
-      openStep(kind, true);
+      if (openRef.current) return null;
+      return openStep(kind, true).id;
     },
     [closeStep, openStep]
   );
@@ -704,6 +705,48 @@ export const useStudioHistory = (args: Args) => {
     }
   }, [apply, canRevertToBase, closeStep]);
 
+  // Takes back the newest step without a canvas restore, and leaves nothing
+  // to redo: for a step whose canvas half never happened (the bridge refused
+  // it). Only the layout half is put back, which is all such a step holds.
+  // Returns false, changing nothing, unless `stepId` is the newest step and
+  // nothing has been undone past it.
+  const discardTopStep = useCallback(
+    (stepId: number): boolean => {
+      if (applyingRef.current || pendingRestoreRef.current) return false;
+      if (openRef.current?.id === stepId) closeStep();
+      const pointer = pointerRef.current;
+      const step = stepsRef.current[pointer - 1];
+      if (!step || step.id !== stepId) return false;
+      if (pointer !== stepsRef.current.length) return false;
+
+      stepsRef.current.splice(pointer - 1, 1);
+      pointerRef.current = pointer - 1;
+      const { restoreLayoutRegions, postCommandToBridge } = argsRef.current;
+      applyingRef.current = true;
+      try {
+        if (step.layout.size) {
+          const snapshots: Record<string, LayoutRegionSnapshot> = {};
+          step.layout.forEach((change, codeId) => {
+            snapshots[codeId] = change.before;
+          });
+          restoreLayoutRegions(snapshots);
+        }
+      } finally {
+        applyingRef.current = false;
+      }
+      if (step.snapshotted) {
+        postCommandToBridge({
+          action: "historyDrop",
+          stepIds: [step.id],
+          discard: true,
+        });
+      }
+      bump();
+      return true;
+    },
+    [bump, closeStep]
+  );
+
   // A save that does not reload the canvas leaves pointer 0 behind the
   // stored state.
   const markBaseUnsaved = useCallback(() => {
@@ -764,6 +807,7 @@ export const useStudioHistory = (args: Args) => {
     markBaseUnsaved,
     canRevertToBase,
     revertToBase,
+    discardTopStep,
   };
 };
 

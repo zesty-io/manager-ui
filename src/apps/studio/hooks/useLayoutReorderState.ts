@@ -1381,14 +1381,16 @@ export const useLayoutReorderState = ({
       const parent = leaf.parentNode;
       if (!parent || !canInsertBlockBeside(leaf)) return false;
 
-      const indent = readLeadingWhitespace(leaf);
+      // An element with nothing in front of it still gets the include on a
+      // line of its own.
+      const indent = readLeadingWhitespace(leaf) || "\n";
       const block = doc.createTextNode(parsley);
       if (position === "before") {
         parent.insertBefore(block, leaf);
-        if (indent) parent.insertBefore(doc.createTextNode(indent), leaf);
+        parent.insertBefore(doc.createTextNode(indent), leaf);
       } else {
         const next = leaf.nextSibling;
-        if (indent) parent.insertBefore(doc.createTextNode(indent), next);
+        parent.insertBefore(doc.createTextNode(indent), next);
         parent.insertBefore(block, next);
       }
 
