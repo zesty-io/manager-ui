@@ -111,6 +111,15 @@ export const parseParsleyRef = (value: string): ParsedParsleyRef | null => {
   };
 };
 
+// A block dropped from the Blocks panel. Byte-identical to the `?variant=` line
+// on the block's Code Sample tab (content-editor BlockTabs/CodeSample.tsx), so
+// what Studio writes is what a developer would have pasted, and Used Blocks
+// (extractBlockReferences) reads it back.
+export const buildBlockParsley = (
+  modelName: string,
+  variantZUID: string
+): string => `{{ block('/-/block/${modelName}.html?variant=${variantZUID}') }}`;
+
 // The panel's currency is a ConnectField, so give it a direct entry point.
 export const connectFieldToParsley = (field: ConnectField): string =>
   buildParsley({

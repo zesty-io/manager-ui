@@ -215,3 +215,20 @@ export type LayersTreeNode = {
 };
 
 export type LayersDropPosition = "before" | "after" | "inside";
+
+// A block variant being dragged from the Blocks panel. Labels are what the
+// canvas placeholder shows; names are what the view source gets.
+export type StudioDraggingBlock = {
+  modelName: string;
+  modelLabel: string;
+  variantZUID: string;
+  variantLabel: string;
+};
+
+// Where a dragged block would land: beside an addressable element.
+export type BlockDropPosition = "before" | "after";
+export type BlockDropTarget = {
+  codeId: string;
+  layoutId: string;
+  position: BlockDropPosition;
+};

@@ -10,6 +10,7 @@
 // (#4466, phase 5). Only the envelope source constants are live.
 
 import type {
+  BlockDropTarget,
   InteractionMode,
   LayersDropPosition,
   LayersTreeNode,
@@ -124,7 +125,19 @@ export type HostCommand =
       direction: StudioHistoryDirection;
     }
   | { action: "historyDrop"; stepIds: number[]; discard?: boolean }
-  | { action: "historyReset" };
+  | { action: "historyReset" }
+  // A Blocks-panel drag over the canvas. `x`/`y` are CSS px in the iframe's
+  // viewport; answered by BLOCK_DROP_TARGET.
+  | { action: "blockDropTargetAt"; x: number; y: number }
+  | { action: "clearBlockDropTarget" }
+  // Stands in for a dropped block until the view is saved and re-rendered.
+  | ({
+      action: "insertBlockPlaceholder";
+      position: BlockDropTarget["position"];
+      placeholderId: string;
+      blockName: string;
+      variantName: string;
+    } & LayoutTarget);
 
 export type BridgeLocation = {
   path: string;
@@ -253,6 +266,10 @@ export type BridgeMessage =
         error?: string;
       })
   | { type: "HISTORY_KEY"; action: StudioHistoryDirection }
+  // Answers blockDropTargetAt; null where a block cannot be placed.
+  | { type: "BLOCK_DROP_TARGET"; target: BlockDropTarget | null }
+  // Answers each insertBlockPlaceholder; ok is false when it was refused.
+  | { type: "BLOCK_PLACEHOLDER_RESULT"; placeholderId: string; ok: boolean }
   | {
       type: "HISTORY_RESTORED";
       stepId: number;

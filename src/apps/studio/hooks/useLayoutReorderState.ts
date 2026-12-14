@@ -1,7 +1,11 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { notify } from "shell/store/notifications";
-import { LayoutBreadcrumbItem, LinkWrapperState } from "./studioTypes";
+import {
+  BlockDropPosition,
+  LayoutBreadcrumbItem,
+  LinkWrapperState,
+} from "./studioTypes";
 
 type LayoutStructureItem = {
   layoutId: string;
@@ -403,6 +407,50 @@ const canWrapInLink = (leaf: HTMLElement): boolean => {
 
   const parent = leaf.parentElement;
   return !parent || !CANNOT_HOLD_LINK.has(parent.tagName);
+};
+
+// Parents a block include may not be written into: the block renders
+// block-level markup, which the HTML parser re-parents out of these. In a table
+// the text even serializes fine on the first pass, and re-parsing it at save
+// (stripLayoutIdsFromSource) foster-parents it out, so the block would land
+// somewhere other than where it was dropped. The bridge refuses the same list.
+const CANNOT_HOLD_BLOCK = new Set([
+  "TABLE",
+  "THEAD",
+  "TBODY",
+  "TFOOT",
+  "TR",
+  "COLGROUP",
+  "SELECT",
+  "P",
+  "A",
+  "BUTTON",
+  "LABEL",
+  "SPAN",
+  "H1",
+  "H2",
+  "H3",
+  "H4",
+  "H5",
+  "H6",
+]);
+
+// Whether a block include may be written beside this element. Shared by the
+// drop-target check and the write, so the write fails closed on its own.
+const canInsertBlockBeside = (leaf: HTMLElement): boolean => {
+  const parent = leaf.parentElement;
+  if (!parent || CANNOT_HOLD_BLOCK.has(parent.tagName)) return false;
+  // Text inside an <svg> is SVG content, not a rendered block.
+  return !parent.closest("svg");
+};
+
+// The indentation in front of `node`, as text. Unlike takeLeadingWhitespace
+// this moves nothing: an insert copies the indentation, it does not take it.
+const readLeadingWhitespace = (node: Node): string => {
+  const prev = node.previousSibling;
+  if (!prev || prev.nodeType !== 3) return "";
+  const text = prev.textContent || "";
+  return text.slice(text.trimEnd().length);
 };
 
 // Attributes whose empty value means "absent", not "empty string". A link's
@@ -1288,6 +1336,68 @@ export const useLayoutReorderState = ({
     [stageLayoutSourceUpdate]
   );
 
+  // Whether a block may be dropped beside an element. Called on every dragover,
+  // so each answer is kept until the template cache changes.
+  const blockInsertCache = useMemo(
+    () => new Map<string, boolean>(),
+    // The cache is a ref; its version counter is what invalidates this.
+    [templateSourceVersion]
+  );
+  const canInsertBlockAt = useCallback(
+    (codeId: string, layoutId: string): boolean => {
+      if (!codeId || !layoutId) return false;
+      const key = `${codeId}:${layoutId}`;
+      const known = blockInsertCache.get(key);
+      if (known !== undefined) return known;
+
+      const cached = templateSourceByCodeIdRef.current[codeId];
+      const found = cached ? resolveLayoutLeaf(cached, layoutId) : null;
+      const allowed = !!found && canInsertBlockBeside(found.leaf);
+      blockInsertCache.set(key, allowed);
+      return allowed;
+    },
+    [blockInsertCache]
+  );
+
+  // Writes `parsley` as a text node beside the element, with a copy of the
+  // element's own indentation, and reports whether it staged anything so the
+  // caller posts the canvas placeholder only on success.
+  const handleLayoutInsertBlock = useCallback(
+    (
+      codeId: string,
+      layoutId: string,
+      position: BlockDropPosition,
+      parsley: string
+    ): boolean => {
+      if (!codeId || !layoutId || !parsley) return false;
+
+      const cached = templateSourceByCodeIdRef.current[codeId];
+      if (!cached) return false;
+
+      const found = resolveLayoutLeaf(cached, layoutId);
+      if (!found) return false;
+
+      const { doc, root, leaf } = found;
+      const parent = leaf.parentNode;
+      if (!parent || !canInsertBlockBeside(leaf)) return false;
+
+      const indent = readLeadingWhitespace(leaf);
+      const block = doc.createTextNode(parsley);
+      if (position === "before") {
+        parent.insertBefore(block, leaf);
+        if (indent) parent.insertBefore(doc.createTextNode(indent), leaf);
+      } else {
+        const next = leaf.nextSibling;
+        if (indent) parent.insertBefore(doc.createTextNode(indent), next);
+        parent.insertBefore(block, next);
+      }
+
+      stageLayoutSourceUpdate(codeId, root.innerHTML);
+      return true;
+    },
+    [stageLayoutSourceUpdate]
+  );
+
   const handleLayoutUnwrapLink = useCallback(
     (codeId: string, layoutId: string): boolean => {
       if (!codeId || !layoutId) return false;
@@ -1447,6 +1557,8 @@ export const useLayoutReorderState = ({
     handleLayoutWrapInLink,
     handleLayoutUnwrapLink,
     handleLayoutLinkAttrUpdate,
+    canInsertBlockAt,
+    handleLayoutInsertBlock,
     stageLayoutSourceUpdate,
     readStagedLayoutSource,
     getLayoutRegionSnapshot,

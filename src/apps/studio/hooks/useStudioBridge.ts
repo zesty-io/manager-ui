@@ -4,6 +4,7 @@ import { alpha, useTheme } from "@mui/material/styles";
 import { notify } from "shell/store/notifications";
 import { Sentry } from "utility/sentry";
 import {
+  BlockDropTarget,
   InteractionMode,
   usesContentEditing,
   usesLayoutGrammar,
@@ -83,7 +84,26 @@ type Args = {
     ok?: boolean;
     reason?: string;
   }) => void;
+  /** Where a dragged block would land on the canvas, or null for nowhere. */
+  onBlockDropTarget?: (target: BlockDropTarget | null) => void;
+  /** The bridge's answer to insertBlockPlaceholder. */
+  onBlockPlaceholderResult?: (placeholderId: string, ok: boolean) => void;
 };
+
+// A BLOCK_DROP_TARGET target, or null when it is absent or malformed.
+const readBlockDropTarget = (target: any): BlockDropTarget | null =>
+  target &&
+  typeof target.codeId === "string" &&
+  target.codeId &&
+  typeof target.layoutId === "string" &&
+  target.layoutId &&
+  (target.position === "before" || target.position === "after")
+    ? {
+        codeId: target.codeId,
+        layoutId: target.layoutId,
+        position: target.position,
+      }
+    : null;
 
 // Canvas gestures and the edits they stage. While an AI preview is showing,
 // they would act on markup that is not the page's, so they are dropped.
@@ -124,6 +144,8 @@ export const useStudioBridge = ({
   onEscape,
   onHistoryKey,
   onHistoryRestored,
+  onBlockDropTarget,
+  onBlockPlaceholderResult,
 }: Args) => {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -186,6 +208,41 @@ export const useStudioBridge = ({
   }
   .studio-static-editing * {
     cursor: text !important;
+  }
+  [data-layout-id].studio-block-drop-before {
+    box-shadow: 0 -2px 0 0 ${theme.palette.primary.main};
+  }
+  [data-layout-id].studio-block-drop-after {
+    box-shadow: 0 2px 0 0 ${theme.palette.primary.main};
+  }
+  [data-layout-id].studio-block-drop-before-horizontal {
+    box-shadow: -2px 0 0 0 ${theme.palette.primary.main};
+  }
+  [data-layout-id].studio-block-drop-after-horizontal {
+    box-shadow: 2px 0 0 0 ${theme.palette.primary.main};
+  }
+  studio-block-placeholder {
+    display: block;
+    margin: 8px 0;
+    padding: 12px 16px;
+    border: 1px dashed ${theme.palette.primary.main};
+    border-radius: 4px;
+    background-color: ${alpha(theme.palette.primary.main, 0.04)};
+    font-family: ${theme.typography.fontFamily};
+    font-size: ${theme.typography.caption.fontSize};
+    line-height: ${theme.typography.caption.lineHeight};
+    font-weight: 600;
+  }
+  studio-block-placeholder::before {
+    content: attr(data-block-name);
+    display: block;
+    color: ${theme.palette.text.secondary};
+    font-weight: 400;
+  }
+  studio-block-placeholder::after {
+    content: attr(data-variant-name);
+    display: block;
+    color: ${theme.palette.text.primary};
   }
 `;
   }, [theme]);
@@ -389,6 +446,18 @@ export const useStudioBridge = ({
         return;
       }
 
+      if (msg.type === "BLOCK_DROP_TARGET") {
+        onBlockDropTarget?.(readBlockDropTarget(msg.target));
+        return;
+      }
+
+      if (msg.type === "BLOCK_PLACEHOLDER_RESULT") {
+        if (typeof msg.placeholderId === "string") {
+          onBlockPlaceholderResult?.(msg.placeholderId, msg.ok === true);
+        }
+        return;
+      }
+
       if (msg.type === "TEMPLATE_SOURCE_MAP") {
         handleTemplateSourceMap(msg);
         return;
@@ -510,6 +579,8 @@ export const useStudioBridge = ({
     onCodeRegionReplaced,
     onHistoryKey,
     onHistoryRestored,
+    onBlockDropTarget,
+    onBlockPlaceholderResult,
     onStaticEditImage,
     canvasLockedRef,
     t,
