@@ -336,6 +336,25 @@ export const useStudioLayersTree = ({
     return { nodeById: byId, parentById: parents };
   }, [tree]);
 
+  // The regions nested inside each region, as the bridge sees them: a
+  // region whose inner region is locked is locked too.
+  const innerCodeIds = useMemo(() => {
+    const within = new Map<string, Set<string>>();
+    nodeById.forEach((node) => {
+      if (!node.codeId) return;
+      let parent = parentById.get(node.id) || null;
+      while (parent) {
+        if (parent.codeId && parent.codeId !== node.codeId) {
+          const inner = within.get(parent.codeId) || new Set<string>();
+          inner.add(node.codeId);
+          within.set(parent.codeId, inner);
+        }
+        parent = parentById.get(parent.id) || null;
+      }
+    });
+    return within;
+  }, [nodeById, parentById]);
+
   // Whether a row is expanded before the user ever touches it: only the
   // tree's root rows (no parent) are open, showing one level; everything
   // below starts closed.
@@ -829,12 +848,11 @@ export const useStudioLayersTree = ({
       // before/after a region root would move the element outside its code
       // region, so require a codeId on the target either way.
       if (!target.codeId) return false;
-      if (
-        isReorderLocked?.(source.codeId) ||
-        isReorderLocked?.(target.codeId)
-      ) {
-        return false;
-      }
+      const isLocked = (codeId: string) =>
+        !!isReorderLocked &&
+        (isReorderLocked(codeId) ||
+          Array.from(innerCodeIds.get(codeId) || []).some(isReorderLocked));
+      if (isLocked(source.codeId) || isLocked(target.codeId)) return false;
 
       // A node can't be dropped into its own subtree.
       let parent = parentById.get(targetId) || null;
@@ -853,7 +871,14 @@ export const useStudioLayersTree = ({
 
       return true;
     },
-    [dndDisabled, interactionMode, isReorderLocked, nodeById, parentById]
+    [
+      dndDisabled,
+      innerCodeIds,
+      interactionMode,
+      isReorderLocked,
+      nodeById,
+      parentById,
+    ]
   );
 
   // How many element rows carry each layout id, across every region, as the

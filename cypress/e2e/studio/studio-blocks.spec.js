@@ -257,6 +257,17 @@ describe("Studio Blocks", () => {
     cy.get(row(fromLayoutId)).trigger("dragend", { dataTransfer });
   };
 
+  // Drags one Layers row over another and lets go outside it: the panel
+  // checks the drop, nothing moves.
+  const hoverLayersRow = (fromLayoutId, toLayoutId) => {
+    const dataTransfer = new DataTransfer();
+    const row = (layoutId) =>
+      `[data-cy="StudioLayersRow"][data-node-id="${viewZUID}:${layoutId}"]`;
+    cy.get(row(fromLayoutId)).trigger("dragstart", { dataTransfer });
+    cy.get(row(toLayoutId)).trigger("dragover", "bottom", { dataTransfer });
+    cy.get(row(fromLayoutId)).trigger("dragend", { dataTransfer });
+  };
+
   // What a save would write for the seeded view, answered here.
   const interceptViewSave = () =>
     cy
@@ -538,5 +549,28 @@ describe("Studio Blocks", () => {
       "eq",
       `<div>One</div>\n${PARSLEY}\n<div>Two</div>`
     );
+  });
+
+  it("releases the reorder lock on undo and takes it again on redo", () => {
+    readyWithSource();
+    postBridgeMessage({ type: "LAYERS_TREE", tree: LAYERS_TREE() });
+    openVariants();
+    dropOnCanvas({ codeId: viewZUID, layoutId: "2", position: "after" });
+    hostCommands("insertBlockPlaceholder").should("have.length", 1);
+
+    cy.getBySelector("StudioUndoButton").click();
+    cy.getBySelector("StudioLayoutSaveBar").should("not.exist");
+    // Checking a drop while the insert is undone must not forget it.
+    hoverLayersRow("1", "2");
+
+    cy.getBySelector("StudioRedoButton").click();
+    cy.getBySelector("StudioLayoutSaveBar").should("exist");
+    dragLayersRow("1", "2");
+    hostCommands("moveLayoutElement").should("have.length", 0);
+
+    cy.getBySelector("StudioUndoButton").click();
+    cy.getBySelector("StudioLayoutSaveBar").should("not.exist");
+    dragLayersRow("1", "2");
+    hostCommands("moveLayoutElement").should("have.length", 1);
   });
 });

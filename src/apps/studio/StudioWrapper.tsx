@@ -1094,7 +1094,25 @@ export const StudioWrapper = () => {
     []
   );
   const aiBridgeReadyRef = useRef<(path?: string) => void>(() => {});
+  // Where a block dragged over the canvas would land: the bridge's latest
+  // answer, and how many of the questions sent it has answered. A drop that
+  // lands while one is still unanswered waits for it (BLOCK_DROP_WAIT_MS).
+  const blockDropTargetRef = useRef<BlockDropTarget | null>(null);
+  const blockDropSentRef = useRef(0);
+  const blockDropAnsweredRef = useRef(0);
+  const blockDropWaiterRef = useRef<null | (() => void)>(null);
+  // Block includes inserted per region since its last save or canvas load,
+  // with how often each already occurred there. A region whose staged source
+  // still holds one is not reordered until save: a reorder re-inserts the
+  // region's layout elements as one run, which would move the include in
+  // source while the canvas placeholder stays put. Undo and redo change the
+  // staged source, so they release and retake the lock; save, discard and a
+  // canvas load forget the records.
+  const blockInsertsRef = useRef(
+    new Map<string, { parsley: string; countBefore: number }[]>()
+  );
   const handleLayoutRegionSaved = useCallback((codeId: string) => {
+    blockInsertsRef.current.delete(codeId);
     // Undo history's base is no longer the stored state, and a partly failed
     // save does not reload the canvas to reset it.
     historyRef.current?.markBaseUnsaved();
@@ -1113,6 +1131,9 @@ export const StudioWrapper = () => {
       // change into the fresh frame.
       historyBridgeReadyRef.current(capabilities);
       aiBridgeReadyRef.current(path);
+      // A fresh canvas: no placeholders, and no reply still owed.
+      blockInsertsRef.current.clear();
+      blockDropAnsweredRef.current = blockDropSentRef.current;
       setCanvasSupportsBlocks(!!capabilities?.includes("blockInsert"));
     },
     []
@@ -1143,13 +1164,6 @@ export const StudioWrapper = () => {
       ),
     []
   );
-  // Where a block dragged over the canvas would land: the bridge's latest
-  // answer, and how many of the questions sent it has answered. A drop that
-  // lands while one is still unanswered waits for it (BLOCK_DROP_WAIT_MS).
-  const blockDropTargetRef = useRef<BlockDropTarget | null>(null);
-  const blockDropSentRef = useRef(0);
-  const blockDropAnsweredRef = useRef(0);
-  const blockDropWaiterRef = useRef<null | (() => void)>(null);
   const handleBlockDropTarget = useCallback(
     (target: BlockDropTarget | null) => {
       blockDropAnsweredRef.current += 1;
@@ -1185,7 +1199,7 @@ export const StudioWrapper = () => {
   const {
     pendingLayoutCodeIds,
     isSavingLayout,
-    handleDiscardPendingLayoutSave,
+    handleDiscardPendingLayoutSave: discardPendingLayoutSave,
     handleSavePendingLayout,
     handleSaveAndPublishPendingLayout,
     handleTemplateSourceMap,
@@ -1224,27 +1238,23 @@ export const StudioWrapper = () => {
   });
   const hasPendingLayoutChanges = pendingLayoutCodeIds.length > 0;
 
-  // Block includes staged per region, with how often each already occurred
-  // there. A region holding one is not reordered until save: a reorder
-  // re-inserts the region's layout elements as one run, which would move the
-  // include in source while the canvas placeholder stays put. Read back from
-  // the staged source, so undo, discard and save release the region on their
-  // own.
-  const blockInsertsRef = useRef(
-    new Map<string, { parsley: string; countBefore: number }[]>()
-  );
   const countOccurrences = (source: string, text: string) =>
     source.split(text).length - 1;
+  const handleDiscardPendingLayoutSave = useCallback(
+    (onComplete?: () => void) => {
+      blockInsertsRef.current.clear();
+      discardPendingLayoutSave(onComplete);
+    },
+    [discardPendingLayoutSave]
+  );
   const isReorderLockedByBlock = useCallback(
     (codeId: string) => {
       const inserts = blockInsertsRef.current.get(codeId);
       if (!inserts?.length) return false;
+      // Nothing staged (undone past the insert): unlocked, but the records
+      // stay so a redo locks again.
       const { source, region } = getLayoutRegionSnapshot(codeId);
-      if (!region || typeof source !== "string") {
-        // Nothing staged: saved or discarded.
-        blockInsertsRef.current.delete(codeId);
-        return false;
-      }
+      if (!region || typeof source !== "string") return false;
       return inserts.some(
         ({ parsley, countBefore }) =>
           countOccurrences(source, parsley) > countBefore
@@ -2680,6 +2690,8 @@ export const StudioWrapper = () => {
 
   const handleBlockDragStart = useCallback((block: StudioDraggingBlock) => {
     blockDropTargetRef.current = null;
+    // A reply lost in an earlier drag must not hold every later drop.
+    blockDropAnsweredRef.current = blockDropSentRef.current;
     setDraggingBlock(block);
   }, []);
   // The drop has already taken what it needs; a reply it waits on still
