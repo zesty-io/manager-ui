@@ -1,10 +1,19 @@
 import React, { useEffect, useState, useRef } from "react";
-import cx from "classnames";
+import { styled } from "@mui/material/styles";
 
-import styles from "./Html.less";
 import { html } from "js-beautify";
 import { Controlled as CodeMirror } from "react-codemirror2";
 require("codemirror/mode/htmlmixed/htmlmixed");
+
+// react-codemirror2 only takes `className` for its wrapper div, so `sx` cannot reach it.
+const StyledCodeMirror = styled(CodeMirror, {
+  shouldForwardProp: (prop) => prop !== "hasError",
+})(({ theme, hasError }) => ({
+  flex: 1,
+  overflow: "hidden",
+  fontFamily: "monospace",
+  ...(hasError && { border: `1px solid ${theme.palette.error.main}` }),
+}));
 
 function parse(str = "") {
   const formated = html(str, {
@@ -34,9 +43,9 @@ export function HtmlEditor(props) {
   }, [props.version]);
 
   return (
-    <CodeMirror
+    <StyledCodeMirror
       ref={wrapper}
-      className={cx(styles.Html, props.error ? styles.hasError : "")}
+      hasError={!!props.error}
       value={parsed}
       options={{
         autoCursor: false,

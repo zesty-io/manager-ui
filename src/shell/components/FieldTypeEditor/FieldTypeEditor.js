@@ -1,21 +1,24 @@
-import React, { useState } from "react";
-import cx from "classnames";
+import React from "react";
+import { Box } from "@mui/material";
+import { theme } from "@zesty-io/material";
 
 import { Converter } from "./Converter";
 
-import styles from "./FieldTypeEditor.less";
 export const FieldTypeEditor = React.memo(function FieldTypeEditor(props) {
   // Handle legacy wysiwyg_advanced field datatype
   const initialEditorType =
     props.datatype === "wysiwyg_advanced" ? "wysiwyg_basic" : props.datatype;
 
   return (
-    <div className={cx(styles.FieldTypeEditor, props.className)}>
-      <div
-        className={cx(
-          styles.FieldTypeEditorPM,
-          props.compact && styles.compact
-        )}
+    <div className={props.className}>
+      <Box
+        sx={{
+          bgcolor: "grey.100",
+          border: `1px solid ${theme.palette.grey[100]}`,
+          borderRadius: "4px",
+          display: "flex",
+          ...(props.compact && { maxHeight: "172px", overflow: "auto" }),
+        }}
         onFocus={props.onFocus}
         onBlur={props.onBlur}
       >
@@ -30,7 +33,7 @@ export const FieldTypeEditor = React.memo(function FieldTypeEditor(props) {
           error={props.error}
           compact={props.compact}
         />
-      </div>
+      </Box>
     </div>
   );
 });

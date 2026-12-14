@@ -14,10 +14,22 @@ import {
   Checkbox,
   FormControlLabel,
 } from "@mui/material";
+import { styled } from "@mui/material/styles";
+import { theme } from "@zesty-io/material";
 
 import { schema } from "../react-prosemirror-schema";
 
-import styles from "./LinkModal.less";
+// Legacy Modal only forwards `className`; `&&` outranks its own `.Modal` width.
+const StyledModal = styled(Modal)({
+  "&&": { width: "600px" },
+});
+
+const labelSx = {
+  fontSize: theme.typography.body1.fontSize,
+  m: 0,
+  mb: 1,
+};
+
 class LinkModalBase extends React.PureComponent {
   state = {
     target: "_blank",
@@ -57,17 +69,14 @@ class LinkModalBase extends React.PureComponent {
     const { t } = this.props;
 
     return (
-      <Modal
-        className={styles.LinkModal}
+      <StyledModal
         open={this.props.open}
         onClose={() => {
           zesty.trigger("PROSEMIRROR_DIALOG_CLOSE", "showLinkModal");
         }}
       >
         <ModalContent>
-          <InputLabel sx={{ mb: 0.5 }}>
-            {t("shell.editorLinkUrlLabel")}
-          </InputLabel>
+          <InputLabel sx={labelSx}>{t("shell.editorLinkUrlLabel")}</InputLabel>
           <TextField
             required
             autoFocus
@@ -79,6 +88,7 @@ class LinkModalBase extends React.PureComponent {
           <FormControlLabel
             label={t("shell.editorLinkNewWindow")}
             labelPlacement="start"
+            sx={labelSx}
             slotProps={{
               typography: {
                 color: "text.primary",
@@ -108,7 +118,7 @@ class LinkModalBase extends React.PureComponent {
             {t("shell.editorInsertLink")}
           </Button>
         </ModalFooter>
-      </Modal>
+      </StyledModal>
     );
   }
 }

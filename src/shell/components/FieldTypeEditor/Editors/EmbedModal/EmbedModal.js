@@ -7,10 +7,15 @@ import {
   ModalFooter,
 } from "shell/components/legacy/Modal";
 import { Button, TextField, InputLabel } from "@mui/material";
+import { styled } from "@mui/material/styles";
 
 import { schema } from "../react-prosemirror-schema";
 
-import styles from "./EmbedModal.less";
+// Legacy Modal only forwards `className`; `&&` outranks its own `.Modal` width.
+const StyledModal = styled(Modal)({
+  "&&": { width: "300px" },
+});
+
 class EmbedModalBase extends React.Component {
   state = {
     id: "",
@@ -59,8 +64,7 @@ class EmbedModalBase extends React.Component {
     const { t } = this.props;
 
     return (
-      <Modal
-        className={styles.EmbedModal}
+      <StyledModal
         open={this.props.open}
         onClose={() => {
           zesty.trigger("PROSEMIRROR_DIALOG_CLOSE", "showEmbedModal");
@@ -92,7 +96,7 @@ class EmbedModalBase extends React.Component {
             {t("shell.editorInsertEmbed")}
           </Button>
         </ModalFooter>
-      </Modal>
+      </StyledModal>
     );
   }
 }
