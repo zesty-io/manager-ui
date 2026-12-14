@@ -28,7 +28,6 @@ import {
   Drawer,
   Box,
 } from "@mui/material";
-import { theme } from "@zesty-io/material";
 import NotificationsIcon from "@mui/icons-material/Notifications";
 
 import WarningRoundedIcon from "@mui/icons-material/WarningRounded";
@@ -214,7 +213,7 @@ export default connect((state) => {
                 sx: {
                   width: 450,
                   height: "calc(100vh - 40px)",
-                  top: "40px",
+                  top: "unset",
                   bottom: 0,
                 },
               },
@@ -255,8 +254,8 @@ export default connect((state) => {
                       sx={{
                         my: 1.5,
                         mx: 0,
+                        typography: "body2",
                         fontFamily: LEGACY_FONT_FAMILY,
-                        fontSize: theme.typography.body2.fontSize,
                         fontWeight: 400,
                         lineHeight: "24px",
                         letterSpacing: 0,
@@ -282,8 +281,8 @@ export default connect((state) => {
                           component="small"
                           sx={{
                             ml: 3,
+                            typography: "caption",
                             fontFamily: LEGACY_FONT_FAMILY,
-                            fontSize: theme.typography.caption.fontSize,
                             fontWeight: 400,
                             lineHeight: "16px",
                             letterSpacing: 0,

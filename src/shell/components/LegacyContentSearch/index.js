@@ -47,16 +47,16 @@ import { notify } from "shell/store/notifications";
 const LEGACY_FONT_FAMILY = '"Mulish", Arial, Sans-Serif';
 
 const bodyTextSx = {
+  typography: "body2",
   fontFamily: LEGACY_FONT_FAMILY,
-  fontSize: theme.typography.body2.fontSize,
   fontWeight: 400,
   lineHeight: "24px",
   letterSpacing: 0,
 };
 
 const captionSx = {
+  typography: "caption",
   fontFamily: LEGACY_FONT_FAMILY,
-  fontSize: theme.typography.caption.fontSize,
   fontWeight: 400,
   lineHeight: "16px",
   letterSpacing: 0,
@@ -417,8 +417,8 @@ const List = connect((state) => {
           component="li"
           sx={{
             ...rowSx,
+            typography: "h3",
             fontFamily: LEGACY_FONT_FAMILY,
-            fontSize: theme.typography.h3.fontSize,
             fontWeight: 200,
             lineHeight: "42px",
             letterSpacing: "0.32px",
@@ -522,8 +522,8 @@ const ListOption = (props) => {
         <Box
           component="span"
           sx={{
+            typography: "h5",
             fontFamily: LEGACY_FONT_FAMILY,
-            fontSize: theme.typography.h5.fontSize,
             fontWeight: 400,
             lineHeight: "28px",
             letterSpacing: "0.08px",
