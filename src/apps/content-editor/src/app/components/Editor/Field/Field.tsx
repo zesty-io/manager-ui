@@ -36,7 +36,6 @@ import { FieldTypeSort } from "../../../../../../../shell/components/FieldTypeSo
 import { FieldTypeNumber } from "../../../../../../../shell/components/FieldTypeNumber";
 import { FieldTypeBlockSelector } from "../../../../../../../shell/components/FieldTypeBlockSelector";
 import { InternalLink } from "./InternalLink";
-import styles from "./Field.less";
 import { MemoryRouter } from "react-router";
 import { withAI } from "../../../../../../../shell/components/withAi";
 import { useGetContentModelFieldsQuery } from "../../../../../../../shell/services/instance";
@@ -406,7 +405,7 @@ export const Field = memo(
         const [characterCount, setCharacterCount] = useState(0);
 
         return (
-          <div className={!compact ? styles.WYSIWYGFieldType : undefined}>
+          <Box sx={!compact ? { minHeight: 250 } : undefined}>
             <AIFieldShell
               ZUID={fieldData?.ZUID}
               name={fieldData?.name}
@@ -447,13 +446,13 @@ export const Field = memo(
               />
             </AIFieldShell>
             {imageModal && renderMediaModal()}
-          </div>
+          </Box>
         );
 
       case "markdown":
       case "article_writer":
         return (
-          <div className={!compact ? styles.WYSIWYGFieldType : undefined}>
+          <Box sx={!compact ? { minHeight: 250 } : undefined}>
             <AIFieldShell
               key={rerenderKey}
               ZUID={fieldData?.ZUID}
@@ -487,7 +486,7 @@ export const Field = memo(
               />
             </AIFieldShell>
             {imageModal && renderMediaModal()}
-          </div>
+          </Box>
         );
 
       case "files":

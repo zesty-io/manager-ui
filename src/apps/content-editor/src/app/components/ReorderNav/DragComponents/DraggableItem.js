@@ -1,30 +1,41 @@
 import { Component } from "react";
+import { Box } from "@mui/material";
 
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowsAlt, faCaretRight } from "@fortawesome/free-solid-svg-icons";
 
-import styles from "./styles.less";
 export default class DraggableItem extends Component {
   render() {
     const { ZUID, label, children, handleNestChange, ...rest } = this.props;
     return (
-      <li {...rest}>
-        <FontAwesomeIcon icon={faArrowsAlt} />
+      <Box
+        component="li"
+        {...rest}
+        sx={{ display: "flex", alignItems: "center", my: 1 }}
+      >
+        <FontAwesomeIcon icon={faArrowsAlt} style={{ marginRight: 8 }} />
 
         {children.length ? (
-          <span
-            className={styles.node}
+          <Box
+            component="span"
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              color: "info.main",
+              "&:hover": { color: "info.dark" },
+              "&& svg": { m: 0, width: 18, height: 18 },
+            }}
             onClick={() => {
               handleNestChange(ZUID);
             }}
           >
             {label}
             <FontAwesomeIcon icon={faCaretRight} />
-          </span>
+          </Box>
         ) : (
           <span>{label}</span>
         )}
-      </li>
+      </Box>
     );
   }
 }

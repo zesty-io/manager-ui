@@ -29,7 +29,6 @@ import { searchItems } from "shell/store/content";
 import { notify } from "shell/store/notifications";
 import { request } from "utility/request";
 import { instanceApi } from "../../../../../../shell/services/instance";
-import styles from "./LinkCreate.less";
 export function LinkCreate() {
   const { t } = useTranslation();
   const dispatch = useDispatch();
@@ -138,7 +137,7 @@ export function LinkCreate() {
   }
 
   return (
-    <section className={styles.Editor}>
+    <Box component="section" sx={{ width: "85vw" }}>
       <Card sx={{ m: 2, width: "800px" }}>
         <CardHeader
           title={
@@ -171,7 +170,6 @@ export function LinkCreate() {
           sx={{ mt: 2, display: "flex", flexDirection: "column", gap: 2 }}
         >
           <FieldTypeInternalLink
-            className={styles.Row}
             name="parentZUID"
             label={t("content.linkEditorSelectParent")}
             value={state.parentZUID}
@@ -182,7 +180,6 @@ export function LinkCreate() {
 
           {state.type === "internal" ? (
             <FieldTypeInternalLink
-              className={styles.Row}
               name="target"
               label={t("content.linkEditorSelectTarget")}
               value={state.target}
@@ -254,6 +251,6 @@ export function LinkCreate() {
           </Button>
         </CardActions>
       </Card>
-    </section>
+    </Box>
   );
 }
