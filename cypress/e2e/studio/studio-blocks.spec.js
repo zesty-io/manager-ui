@@ -210,22 +210,51 @@ describe("Studio Blocks", () => {
   };
 
   // Drags the variant over the canvas and drops it where the bridge said.
-  const dropOnCanvas = (target) => {
+  const startBlockDrag = () => {
     const dataTransfer = new DataTransfer();
     cy.getBySelector("StudioBlockVariantRow").trigger("dragstart", {
       dataTransfer,
     });
-    cy.getBySelector("StudioBlockDropOverlay").trigger("dragover", {
-      dataTransfer,
-    });
-    hostCommands("blockDropTargetAt").should("have.length.at.least", 1);
-    dispatchBridgeMessage({ type: "BLOCK_DROP_TARGET", target });
+    return dataTransfer;
+  };
+
+  // One dragover over the canvas, its question to the bridge, and the
+  // bridge's answer.
+  const hoverCanvas = (dataTransfer, target) =>
+    hostCommands("blockDropTargetAt")
+      .its("length")
+      .then((sent) => {
+        cy.getBySelector("StudioBlockDropOverlay").trigger("dragover", {
+          dataTransfer,
+        });
+        hostCommands("blockDropTargetAt").should("have.length", sent + 1);
+        dispatchBridgeMessage({ type: "BLOCK_DROP_TARGET", target });
+      });
+
+  const endBlockDrag = (dataTransfer) => {
     cy.getBySelector("StudioBlockDropOverlay").trigger("drop", {
       dataTransfer,
     });
     cy.getBySelector("StudioBlockVariantRow").trigger("dragend", {
       dataTransfer,
     });
+  };
+
+  const dropOnCanvas = (target) => {
+    const dataTransfer = startBlockDrag();
+    hoverCanvas(dataTransfer, target);
+    endBlockDrag(dataTransfer);
+  };
+
+  // Drags one Layers row onto another's lower edge.
+  const dragLayersRow = (fromLayoutId, toLayoutId) => {
+    const dataTransfer = new DataTransfer();
+    const row = (layoutId) =>
+      `[data-cy="StudioLayersRow"][data-node-id="${viewZUID}:${layoutId}"]`;
+    cy.get(row(fromLayoutId)).trigger("dragstart", { dataTransfer });
+    cy.get(row(toLayoutId)).trigger("dragover", "bottom", { dataTransfer });
+    cy.get(row(toLayoutId)).trigger("drop", "bottom", { dataTransfer });
+    cy.get(row(fromLayoutId)).trigger("dragend", { dataTransfer });
   };
 
   // What a save would write for the seeded view, answered here.
@@ -266,6 +295,9 @@ describe("Studio Blocks", () => {
     cy.getBySelector("StudioBlocksButton").should("not.exist");
 
     cy.getBySelector("StudioModeToggleOption-layout").click();
+    cy.getBySelector("StudioBlocksButton").should("exist");
+
+    cy.getBySelector("StudioModeToggleOption-full").click();
     cy.getBySelector("StudioBlocksButton").should("exist");
   });
 
@@ -310,14 +342,65 @@ describe("Studio Blocks", () => {
     cy.getBySelector("StudioBlockSaveSnackbar").should("not.exist");
   });
 
-  it("does nothing when the canvas has no place for the block", () => {
+  it("drops by the bridge's latest answer: a target, then nowhere, drops nothing", () => {
     readyWithSource();
     openVariants();
-    dropOnCanvas(null);
-    hostCommands("blockDropTargetAt").should("have.length.at.least", 1);
+    const dataTransfer = startBlockDrag();
+    hoverCanvas(dataTransfer, {
+      codeId: viewZUID,
+      layoutId: "2",
+      position: "before",
+    });
+    hoverCanvas(dataTransfer, null);
+    endBlockDrag(dataTransfer);
+
+    hostCommands("clearBlockDropTarget").should("have.length.at.least", 1);
     hostCommands("insertBlockPlaceholder").should("have.length", 0);
     cy.getBySelector("StudioBlockSaveSnackbar").should("not.exist");
     cy.getBySelector("StudioLayoutSaveBar").should("not.exist");
+  });
+
+  it("waits for an answer still on its way when the drop lands", () => {
+    readyWithSource();
+    openVariants();
+    const dataTransfer = startBlockDrag();
+    cy.getBySelector("StudioBlockDropOverlay").trigger("dragover", {
+      dataTransfer,
+    });
+    hostCommands("blockDropTargetAt").should("have.length", 1);
+    // The drop first, then the answer 50 ms later.
+    cy.getBySelector("StudioBlockDropOverlay").then(($overlay) => {
+      const win = $overlay[0].ownerDocument.defaultView;
+      $overlay[0].dispatchEvent(
+        new win.DragEvent("drop", {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer: new win.DataTransfer(),
+        })
+      );
+      win.setTimeout(() => {
+        win.dispatchEvent(
+          new win.MessageEvent("message", {
+            data: {
+              source: "studio-bridge",
+              message: {
+                type: "BLOCK_DROP_TARGET",
+                target: { codeId: viewZUID, layoutId: "2", position: "after" },
+              },
+            },
+          })
+        );
+      }, 50);
+    });
+
+    hostCommands("insertBlockPlaceholder")
+      .should("have.length", 1)
+      .its(0)
+      .should("include", { layoutId: "2", position: "after" });
+    savedLayoutCode().should(
+      "eq",
+      `<div>One</div>\n<div>Two</div>\n${PARSLEY}`
+    );
   });
 
   it("drops a variant on a Layers row", () => {
@@ -340,7 +423,11 @@ describe("Studio Blocks", () => {
       .should("have.length", 1)
       .its(0)
       .should("include", { layoutId: "1", position: "before" });
-    savedLayoutCode().should("eq", `${PARSLEY}<div>One</div>\n<div>Two</div>`);
+    // Nothing in front of the element, so the include gets its own line.
+    savedLayoutCode().should(
+      "eq",
+      `${PARSLEY}\n<div>One</div>\n<div>Two</div>`
+    );
   });
 
   it("undoes and redoes the insert", () => {
@@ -387,7 +474,13 @@ describe("Studio Blocks", () => {
         })
       );
     cy.getBySelector("StudioBlockSaveSnackbar").should("not.exist");
-    hostCommands("historyRestore").should("have.length", 1);
+    // Discarded, not undone: the canvas has nothing to restore, and there is
+    // nothing to redo.
+    hostCommands("historyDrop").should((drops) => {
+      expect(drops.some((drop) => drop.discard === true)).to.eq(true);
+    });
+    hostCommands("historyRestore").should("have.length", 0);
+    cy.getBySelector("StudioRedoButton").should("be.disabled");
 
     savedLayoutCode().then((code) => {
       expect(code).not.to.include("block(");
@@ -425,6 +518,25 @@ describe("Studio Blocks", () => {
     savedLayoutCode().should(
       "match",
       /^\s*<div>Two<\/div>\s*\{\{ block\('[^']+'\) \}\}\s*<div>One<\/div>\s*$/
+    );
+  });
+
+  it("refuses to reorder a region holding an unsaved block", () => {
+    readyWithSource();
+    postBridgeMessage({ type: "LAYERS_TREE", tree: LAYERS_TREE() });
+    // Allowed before the insert.
+    dragLayersRow("1", "2");
+    hostCommands("moveLayoutElement").should("have.length", 1);
+
+    openVariants();
+    dropOnCanvas({ codeId: viewZUID, layoutId: "2", position: "before" });
+    hostCommands("insertBlockPlaceholder").should("have.length", 1);
+
+    dragLayersRow("1", "2");
+    hostCommands("moveLayoutElement").should("have.length", 1);
+    savedLayoutCode().should(
+      "eq",
+      `<div>One</div>\n${PARSLEY}\n<div>Two</div>`
     );
   });
 });
