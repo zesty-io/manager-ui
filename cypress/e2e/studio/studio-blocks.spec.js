@@ -1,0 +1,430 @@
+// Studio Blocks panel — the host half.
+//
+// The canvas is served by an intercept that echoes every host command back
+// to the parent, so the commands Studio sends are read from there; the
+// bridge's replies are posted from the parent, as the other studio specs do.
+// Block models and variants are stubbed, and every view PUT is answered here,
+// so nothing is written to the instance.
+import { v4 as uuidv4 } from "uuid";
+
+describe("Studio Blocks", () => {
+  const BLOCK_MODEL_ZUID = "6-e2e0b10c-k5tud1";
+  const BLOCK_NAME = "e2e_studio_block";
+  const BLOCK_LABEL = `E2E Studio Block ${uuidv4()}`;
+  const VARIANT_ZUID = "7-e2e0b10c-v4r1an";
+  const VARIANT_LABEL = "E2E Variant One";
+  const PARSLEY = `{{ block('/-/block/${BLOCK_NAME}.html?variant=${VARIANT_ZUID}') }}`;
+  const LAYOUT_SOURCE =
+    '<div data-layout-id="1">One</div>\n<div data-layout-id="2">Two</div>';
+
+  let studioPath = "/";
+  let modelZUID = "";
+  let viewZUID = "";
+  let seededPage = null;
+
+  before(() => {
+    cy.task("seed:content", "fixtures/studio.json").then(
+      ({ model, items, view }) => {
+        viewZUID = view?.ZUID || "";
+        expect(viewZUID, "seeded view").to.match(/^11-/);
+        modelZUID = model.ZUID;
+        studioPath = `/${items[0].web.pathPart}`;
+        seededPage = items[0];
+      }
+    );
+  });
+
+  after(() => {
+    if (modelZUID) cy.deleteModel(modelZUID);
+  });
+
+  // The search index is eventually consistent; a page seeded moments ago can
+  // be missing from Studio's one path search. Fill it in only when empty.
+  const indexSeededPage = () =>
+    cy.intercept(
+      { method: "GET", url: "**/search/items**", query: { field: "path" } },
+      (req) =>
+        req.continue((res) => {
+          const data = res.body?.data;
+          const isSeeded =
+            seededPage &&
+            req.query.q.replace(/^\/|\/$/g, "") === seededPage.web.pathPart;
+          if (isSeeded && Array.isArray(data) && data.length === 0) {
+            data.push(seededPage);
+          }
+        })
+    );
+
+  // One block model on top of the instance's own, and its variants.
+  const stubBlocks = () => {
+    cy.intercept(
+      { method: "GET", url: /\/v1\/content\/models(\?.*)?$/ },
+      (req) =>
+        req.continue((res) => {
+          if (!Array.isArray(res.body?.data)) return;
+          res.body.data.push({
+            ZUID: BLOCK_MODEL_ZUID,
+            name: BLOCK_NAME,
+            label: BLOCK_LABEL,
+            type: "block",
+          });
+        })
+    );
+    cy.intercept(
+      { method: "GET", url: `**/content/models/${BLOCK_MODEL_ZUID}/items**` },
+      {
+        body: {
+          data: [
+            {
+              meta: { ZUID: VARIANT_ZUID, contentModelZUID: BLOCK_MODEL_ZUID },
+              web: { metaTitle: VARIANT_LABEL },
+              data: {},
+            },
+          ],
+        },
+      }
+    );
+  };
+
+  const HOST_COMMAND = "E2E_HOST_COMMAND";
+  const serveEchoCanvas = () =>
+    cy.intercept(
+      { method: "GET", url: /[?&]studio=bridge/ },
+      {
+        headers: { "content-type": "text/html" },
+        body:
+          "<!doctype html><html><body><p>canvas</p><script>" +
+          "window.addEventListener('message',function(e){" +
+          "var d=e.data;if(!d||d.source!=='zesty-studio-host')return;" +
+          "parent.postMessage({source:'studio-bridge',message:{type:'" +
+          HOST_COMMAND +
+          "',payload:d.message.payload}},'*');});" +
+          "</script></body></html>",
+      }
+    );
+
+  // Records the echoed commands, and answers each historyRestore as the
+  // bridge would.
+  const recordHostCommands = () =>
+    cy.window().then((win) => {
+      win.__hostCommands = [];
+      win.addEventListener("message", (evt) => {
+        if (evt.data?.message?.type !== HOST_COMMAND) return;
+        const command = evt.data.message.payload;
+        win.__hostCommands.push(command);
+        if (command.action !== "historyRestore") return;
+        win.postMessage(
+          {
+            source: "studio-bridge",
+            message: {
+              type: "HISTORY_RESTORED",
+              stepId: command.stepId,
+              direction: command.direction,
+              codeIds: [],
+              ok: true,
+            },
+          },
+          "*"
+        );
+      });
+    });
+
+  // Queries only, so a following .should retries the whole read.
+  const hostCommands = (action) =>
+    cy
+      .window()
+      .its("__hostCommands")
+      .invoke("filter", (cmd) => cmd.action === action);
+
+  const postBridgeMessage = (message) =>
+    cy.window().then(
+      (win) =>
+        new Cypress.Promise((resolve) => {
+          win.requestAnimationFrame(() => {
+            win.requestAnimationFrame(() => {
+              win.postMessage({ source: "studio-bridge", message }, "*");
+              resolve();
+            });
+          });
+        })
+    );
+
+  // Delivered before the next command runs, unlike postMessage.
+  const dispatchBridgeMessage = (message) =>
+    cy.window().then((win) =>
+      win.dispatchEvent(
+        new win.MessageEvent("message", {
+          data: { source: "studio-bridge", message },
+        })
+      )
+    );
+
+  // Each retry posts BRIDGE_READY again until the host's answer is echoed.
+  const bridgeReady = (capabilities) =>
+    cy.window().should((win) => {
+      win.dispatchEvent(
+        new win.MessageEvent("message", {
+          data: {
+            source: "studio-bridge",
+            message: { type: "BRIDGE_READY", capabilities },
+          },
+        })
+      );
+      expect(win.__hostCommands.map((cmd) => cmd.action)).to.include(
+        "requestLayersTree"
+      );
+    });
+
+  const LAYERS_TREE = () => [
+    {
+      id: viewZUID,
+      kind: "codeFile",
+      tagName: "",
+      codeId: viewZUID,
+      layoutId: "",
+      children: [1, 2].map((n) => ({
+        id: `${viewZUID}:${n}`,
+        kind: "element",
+        tagName: "div",
+        codeId: viewZUID,
+        layoutId: `${n}`,
+        children: [],
+      })),
+    },
+  ];
+
+  const readyWithSource = () => {
+    bridgeReady(["history", "blockInsert"]);
+    postBridgeMessage({
+      type: "TEMPLATE_SOURCE_MAP",
+      templateSourceByCodeId: { [viewZUID]: LAYOUT_SOURCE },
+    });
+  };
+
+  const openVariants = () => {
+    cy.getBySelector("StudioBlocksButton").click();
+    cy.getBySelector("StudioBlocksPanel").should("exist");
+    cy.contains('[data-cy="StudioBlockRow"]', BLOCK_LABEL).click();
+    cy.getBySelector("StudioBlocksPanelTitle").should("have.text", BLOCK_LABEL);
+    cy.getBySelector("StudioBlockVariantRow").should("have.length", 1);
+  };
+
+  // Drags the variant over the canvas and drops it where the bridge said.
+  const dropOnCanvas = (target) => {
+    const dataTransfer = new DataTransfer();
+    cy.getBySelector("StudioBlockVariantRow").trigger("dragstart", {
+      dataTransfer,
+    });
+    cy.getBySelector("StudioBlockDropOverlay").trigger("dragover", {
+      dataTransfer,
+    });
+    hostCommands("blockDropTargetAt").should("have.length.at.least", 1);
+    dispatchBridgeMessage({ type: "BLOCK_DROP_TARGET", target });
+    cy.getBySelector("StudioBlockDropOverlay").trigger("drop", {
+      dataTransfer,
+    });
+    cy.getBySelector("StudioBlockVariantRow").trigger("dragend", {
+      dataTransfer,
+    });
+  };
+
+  // What a save would write for the seeded view, answered here.
+  const interceptViewSave = () =>
+    cy
+      .intercept("PUT", `**/web/views/${viewZUID}`, (req) =>
+        req.reply({ statusCode: 200, body: { data: { ...req.body } } })
+      )
+      .as("updateWebView");
+
+  const savedLayoutCode = () => {
+    interceptViewSave();
+    cy.getBySelector("StudioLayoutSaveChangesButton").click();
+    cy.getBySelector("StudioSaveAllButton").click();
+    return cy.wait("@updateWebView").its("request.body.code");
+  };
+
+  beforeEach(() => {
+    cy.stubStaffUser();
+    indexSeededPage();
+    stubBlocks();
+    serveEchoCanvas();
+    cy.waitOn("/v1/content/models**", () => {
+      cy.visit(`/studio?path=${studioPath}`);
+    });
+    cy.getBySelector("StudioHeader").should("exist");
+    recordHostCommands();
+  });
+
+  it("shows the Blocks button only in layout modes on a bridge that can place blocks", () => {
+    bridgeReady([]);
+    cy.getBySelector("StudioBlocksButton").should("not.exist");
+
+    bridgeReady(["history", "blockInsert"]);
+    cy.getBySelector("StudioBlocksButton").should("exist");
+
+    cy.getBySelector("StudioModeToggleOption-content").click();
+    cy.getBySelector("StudioBlocksButton").should("not.exist");
+
+    cy.getBySelector("StudioModeToggleOption-layout").click();
+    cy.getBySelector("StudioBlocksButton").should("exist");
+  });
+
+  it("lists block models, then a block's variants, and goes back", () => {
+    bridgeReady(["history", "blockInsert"]);
+    openVariants();
+    cy.getBySelector("StudioBlockVariantRow").should("contain", VARIANT_LABEL);
+
+    cy.getBySelector("StudioBlocksBack").click();
+    cy.getBySelector("StudioBlockVariantRow").should("not.exist");
+    cy.contains('[data-cy="StudioBlockRow"]', BLOCK_LABEL).should("exist");
+
+    cy.getBySelector("StudioBlocksPanelClose").click();
+    cy.getBySelector("StudioBlocksPanel").should("not.exist");
+  });
+
+  it("drops a variant on the canvas and saves its block include beside the target", () => {
+    readyWithSource();
+    openVariants();
+    dropOnCanvas({ codeId: viewZUID, layoutId: "2", position: "before" });
+
+    hostCommands("insertBlockPlaceholder")
+      .should("have.length", 1)
+      .its(0)
+      .should((cmd) => {
+        expect(cmd).to.include({
+          codeId: viewZUID,
+          layoutId: "2",
+          position: "before",
+          blockName: BLOCK_LABEL,
+          variantName: VARIANT_LABEL,
+        });
+        expect(cmd.placeholderId).to.be.a("string").and.not.be.empty;
+      });
+    cy.getBySelector("StudioBlockSaveSnackbar").should("be.visible");
+
+    interceptViewSave();
+    cy.getBySelector("StudioBlockSaveButton").click();
+    cy.wait("@updateWebView")
+      .its("request.body.code")
+      .should("eq", `<div>One</div>\n${PARSLEY}\n<div>Two</div>`);
+    cy.getBySelector("StudioBlockSaveSnackbar").should("not.exist");
+  });
+
+  it("does nothing when the canvas has no place for the block", () => {
+    readyWithSource();
+    openVariants();
+    dropOnCanvas(null);
+    hostCommands("blockDropTargetAt").should("have.length.at.least", 1);
+    hostCommands("insertBlockPlaceholder").should("have.length", 0);
+    cy.getBySelector("StudioBlockSaveSnackbar").should("not.exist");
+    cy.getBySelector("StudioLayoutSaveBar").should("not.exist");
+  });
+
+  it("drops a variant on a Layers row", () => {
+    readyWithSource();
+    postBridgeMessage({ type: "LAYERS_TREE", tree: LAYERS_TREE() });
+    openVariants();
+
+    const dataTransfer = new DataTransfer();
+    const row = `[data-cy="StudioLayersRow"][data-node-id="${viewZUID}:1"]`;
+    cy.getBySelector("StudioBlockVariantRow").trigger("dragstart", {
+      dataTransfer,
+    });
+    cy.get(row).trigger("dragover", "top", { dataTransfer });
+    cy.get(row).trigger("drop", "top", { dataTransfer });
+    cy.getBySelector("StudioBlockVariantRow").trigger("dragend", {
+      dataTransfer,
+    });
+
+    hostCommands("insertBlockPlaceholder")
+      .should("have.length", 1)
+      .its(0)
+      .should("include", { layoutId: "1", position: "before" });
+    savedLayoutCode().should("eq", `${PARSLEY}<div>One</div>\n<div>Two</div>`);
+  });
+
+  it("undoes and redoes the insert", () => {
+    readyWithSource();
+    openVariants();
+    dropOnCanvas({ codeId: viewZUID, layoutId: "2", position: "after" });
+    cy.getBySelector("StudioLayoutSaveBar").should("exist");
+
+    cy.getBySelector("StudioUndoButton").click();
+    cy.getBySelector("StudioLayoutSaveBar").should("not.exist");
+    cy.getBySelector("StudioBlockSaveSnackbar").should("not.exist");
+
+    cy.getBySelector("StudioRedoButton").click();
+    cy.getBySelector("StudioLayoutSaveBar").should("exist");
+    // The include copies the indentation in front of the element it follows.
+    savedLayoutCode().should(
+      "eq",
+      `<div>One</div>\n<div>Two</div>\n${PARSLEY}`
+    );
+  });
+
+  it("takes the insert back when the canvas refuses the placeholder", () => {
+    readyWithSource();
+    // Something else is staged, so the save still has a body to read.
+    postBridgeMessage({
+      type: "LAYOUT_CONTENT_UPDATE",
+      codeId: viewZUID,
+      layoutId: "2",
+      innerHtml: "Two edited",
+    });
+    cy.getBySelector("StudioLayoutSaveBar").should("exist");
+    openVariants();
+    dropOnCanvas({ codeId: viewZUID, layoutId: "1", position: "after" });
+    cy.getBySelector("StudioBlockSaveSnackbar").should("be.visible");
+
+    hostCommands("insertBlockPlaceholder")
+      .should("have.length", 1)
+      .its(0)
+      .then((cmd) =>
+        postBridgeMessage({
+          type: "BLOCK_PLACEHOLDER_RESULT",
+          placeholderId: cmd.placeholderId,
+          ok: false,
+        })
+      );
+    cy.getBySelector("StudioBlockSaveSnackbar").should("not.exist");
+    hostCommands("historyRestore").should("have.length", 1);
+
+    savedLayoutCode().then((code) => {
+      expect(code).not.to.include("block(");
+      expect(code).to.eq("<div>One</div>\n<div>Two edited</div>");
+    });
+  });
+
+  it("keeps the include where it was dropped after a pending reorder", () => {
+    readyWithSource();
+    postBridgeMessage({
+      type: "REORDER_OUTPUT",
+      regions: [
+        {
+          codeId: viewZUID,
+          selector: "[data-layout-id]",
+          orderedLayoutIds: ["2", "1"],
+          layoutStructure: [
+            { layoutId: "2", parentLayoutId: null },
+            { layoutId: "1", parentLayoutId: null },
+          ],
+          outputHtml:
+            '<div data-layout-id="2">Two</div><div data-layout-id="1">One</div>',
+        },
+      ],
+      primaryCodeId: viewZUID,
+      selectedLayoutId: "2",
+      selectedLayoutBreadcrumb: [{ layoutId: "2", label: "div" }],
+      selector: "[data-layout-id]",
+    });
+    cy.getBySelector("StudioLayoutSaveBar").should("exist");
+    openVariants();
+    dropOnCanvas({ codeId: viewZUID, layoutId: "1", position: "before" });
+    hostCommands("insertBlockPlaceholder").should("have.length", 1);
+
+    savedLayoutCode().should(
+      "match",
+      /^\s*<div>Two<\/div>\s*\{\{ block\('[^']+'\) \}\}\s*<div>One<\/div>\s*$/
+    );
+  });
+});
