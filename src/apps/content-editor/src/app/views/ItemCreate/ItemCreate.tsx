@@ -30,7 +30,6 @@ import {
   fetchItemPublishing,
 } from "../../../../../../shell/store/content";
 import { notify } from "../../../../../../shell/store/notifications";
-import styles from "./ItemCreate.less";
 import { AppState } from "../../../../../../shell/store/types";
 import {
   useCreateItemPublishingMutation,
@@ -580,10 +579,19 @@ export const ItemCreate = () => {
         <Box
           display="grid"
           gridTemplateColumns="1fr minmax(0px, 40%)"
-          className={styles.ItemCreate}
           bgcolor="grey.50"
           alignItems="center"
           gap={4}
+          sx={{
+            // 100 - Globaltopbar - (Header + Globaltopbar) && Prevents header from being hidden after create item error
+            height: "calc(100vh - 54px - 130px)",
+            p: 4,
+            // Hide Scrollbar
+            overflow: "auto",
+            scrollbarWidth: "none", // FireFox
+            msOverflowStyle: "none", // Edge
+            "& ::-webkit-scrollbar": { display: "none" },
+          }}
         >
           <Box minWidth={640} height="100%">
             {saveClicked && (hasErrors || hasSEOErrors) && (

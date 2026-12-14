@@ -22,7 +22,6 @@ import { request } from "utility/request";
 import { notify } from "shell/store/notifications";
 import { instanceApi } from "../../../../../../shell/services/instance";
 
-import styles from "./ReorderNav.less";
 class ReorderNav extends Component {
   state = {
     current: "root",
@@ -131,7 +130,7 @@ class ReorderNav extends Component {
           data-cy="reorder_nav_modal"
           open
           onClose={this.props.toggleOpen}
-          className={styles.ReorderNav}
+          sx={{ overflowY: "auto" }}
         >
           <DialogTitle component="div">
             <Stack
@@ -151,7 +150,12 @@ class ReorderNav extends Component {
               </IconButton>
             </Stack>
           </DialogTitle>
-          <DialogContent className={styles.ModalContent}>
+          <DialogContent
+            sx={{
+              maxHeight: "70vh",
+              "& ul li:hover": { cursor: "move", color: "grey.600" },
+            }}
+          >
             <DragList
               handleNestChange={this.handleNestChange}
               handleMove={this.handleMove}
@@ -159,7 +163,13 @@ class ReorderNav extends Component {
               {this.state[this.state.current]}
             </DragList>
           </DialogContent>
-          <DialogActions className={styles.ModalFooter}>
+          <DialogActions
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
             <Button
               variant="contained"
               onClick={() => this.setState({ current: "root" })}
