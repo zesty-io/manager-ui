@@ -8,7 +8,6 @@ import {
 } from "react";
 import { connect } from "react-redux";
 import { useTranslation } from "react-i18next";
-import cx from "classnames";
 import useOnclickOutside from "react-cool-onclickoutside";
 
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -29,9 +28,8 @@ import {
   Drawer,
   Box,
 } from "@mui/material";
+import { theme } from "@zesty-io/material";
 import NotificationsIcon from "@mui/icons-material/Notifications";
-
-import styles from "./GlobalNotifications.less";
 
 import WarningRoundedIcon from "@mui/icons-material/WarningRounded";
 import DeleteRoundedIcon from "@mui/icons-material/DeleteRounded";
@@ -45,6 +43,15 @@ import {
   useSnackbar,
 } from "notistack";
 import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
+
+const LEGACY_FONT_FAMILY = '"Mulish", Arial, Sans-Serif';
+
+const iconColor = {
+  save: "success.main",
+  success: "success.main",
+  warn: "error.main",
+  error: "error.main",
+};
 
 const alertDetails = {
   warn: {
@@ -161,7 +168,16 @@ export default connect((state) => {
         anchorOrigin={{ vertical: "top", horizontal: "center" }}
         Components={{ custom: CustomNotification }}
       >
-        <aside ref={ref} className={cx(styles.Notifications)}>
+        <Box
+          component="aside"
+          ref={ref}
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            mr: 2,
+          }}
+        >
           <IconButton
             size="small"
             aria-label={t("shell.seeAllNotifications")}
@@ -193,20 +209,29 @@ export default connect((state) => {
             hideBackdrop
             slotProps={{
               paper: {
-                className: styles.Drawer,
                 elevation: 16,
 
                 sx: {
                   width: 450,
                   height: "calc(100vh - 40px)",
-                  top: "unset",
+                  top: "40px",
                   bottom: 0,
                 },
               },
             }}
           >
-            <Box className={styles.DrawerContent}>
-              <Box component="header">
+            <Box sx={{ pt: 0, px: 2, pb: 2 }}>
+              <Box
+                component="header"
+                sx={{
+                  bgcolor: "common.white",
+                  pt: 2,
+                  px: 0,
+                  pb: 4,
+                  position: "sticky",
+                  top: 0,
+                }}
+              >
                 <Typography variant="h1">
                   {t("shell.myNotifications")}
                 </Typography>
@@ -221,40 +246,64 @@ export default connect((state) => {
                 </Typography>
               )}
 
-              <ul>
+              <Box component="ul" sx={{ listStyleType: "none" }}>
                 {props.notifications.map((notice, i) => {
                   return (
-                    <li
+                    <Box
+                      component="li"
                       key={i}
-                      className={cx(styles.Notification, styles.bodyText)}
+                      sx={{
+                        my: 1.5,
+                        mx: 0,
+                        fontFamily: LEGACY_FONT_FAMILY,
+                        fontSize: theme.typography.body2.fontSize,
+                        fontWeight: 400,
+                        lineHeight: "24px",
+                        letterSpacing: 0,
+                      }}
                     >
-                      <p className={styles.Message}>
-                        <FontAwesomeIcon
-                          className={cx(
-                            notice.kind ? styles[notice.kind] : null,
-                            styles.Icon
-                          )}
+                      <Box
+                        component="p"
+                        sx={{
+                          display: "flex",
+                          alignItems: "center",
+                          lineHeight: "16px",
+                        }}
+                      >
+                        <Box
+                          component={FontAwesomeIcon}
                           icon={msgIcon(notice.kind)}
+                          sx={{ mr: 1, color: iconColor[notice.kind] }}
                         />
                         {notice.message}
-                      </p>
+                      </Box>
                       {notice.epoch && (
-                        <small className={cx(styles.Timestamp, styles.caption)}>
+                        <Box
+                          component="small"
+                          sx={{
+                            ml: 3,
+                            fontFamily: LEGACY_FONT_FAMILY,
+                            fontSize: theme.typography.caption.fontSize,
+                            fontWeight: 400,
+                            lineHeight: "16px",
+                            letterSpacing: 0,
+                          }}
+                        >
                           {formatDistanceToNowLocalized(
                             new Date(notice.epoch),
                             {
                               addSuffix: true,
                             }
                           )}
-                        </small>
+                        </Box>
                       )}
-                    </li>
+                    </Box>
                   );
                 })}
-              </ul>
+              </Box>
             </Box>
           </Drawer>
-        </aside>
+        </Box>
       </SnackbarProvider>
     );
   })

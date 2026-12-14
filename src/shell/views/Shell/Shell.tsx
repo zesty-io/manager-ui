@@ -8,6 +8,7 @@ import {
 } from "react-router-dom";
 import { Sentry } from "../../../utility/sentry";
 import { Box } from "@mui/material";
+import { theme } from "@zesty-io/material";
 
 import { useDispatch, useSelector } from "react-redux";
 import { actions } from "../../store/ui";
@@ -36,7 +37,6 @@ import { AppState } from "../../store/types";
 import { LoadingQuote } from "../../components/LoadingQuote";
 import { Products } from "../../services/types";
 
-import styles from "./Shell.less";
 import { LoadingShell } from "./LoadingShell";
 import { registerNavigate } from "../../../engine/navigator";
 import { AIDrawer } from "../../components/AIDrawer";
@@ -111,7 +111,6 @@ export default memo(function Shell() {
 
   return (
     <Box
-      className={styles.Shell}
       height="100vh"
       overflow="clip"
       display="grid"
@@ -121,6 +120,14 @@ export default memo(function Shell() {
       sx={{
         flex: 1,
         backgroundColor: "background.paper",
+        color: "text.secondary",
+        fontFamily: '"Mulish", Arial, sans-serif',
+        fontSize: theme.typography.caption.fontSize,
+        scrollbarColor: `${theme.palette.grey[600]} ${theme.palette.grey[400]}`,
+        scrollbarWidth: "thin",
+        "@media (min-width: 2000px)": {
+          fontSize: theme.typography.body2.fontSize,
+        },
       }}
     >
       <InAppAnnouncement />
@@ -130,7 +137,7 @@ export default memo(function Shell() {
         }}
         openNav={openNav}
       />
-      <Box className={styles.AppLoader}>
+      <Box>
         <GlobalTopbar
           onShowAiDrawerToggle={() => {
             setShowAiDrawer(!showAiDrawer);
@@ -138,9 +145,10 @@ export default memo(function Shell() {
         />
         <Box
           component="main"
-          className={styles.SubApp}
           data-cy="SubApp"
           sx={{
+            position: "relative",
+            height: "calc(100vh - 40px)",
             zIndex: 30,
             backgroundColor: "background.paper",
             // Makes sure that tinyMCE does not get overlapped when in fullscreen mode
