@@ -493,6 +493,91 @@ describe("AI drawer", () => {
       });
     });
 
+    describe("formatted Markdown", () => {
+      const MARKDOWN =
+        "# Markdown title\n\n- first\n- second\n\nSee [Zesty](https://zesty.io) and `inline`.";
+
+      it("renders Markdown formatted with a Copy button that copies the raw Markdown", () => {
+        openDrawerWithReply(
+          JSON.stringify([
+            {
+              type: "SET_VALUE",
+              payload: { refKey: "markdown", value: MARKDOWN },
+            },
+          ])
+        );
+
+        cy.getBySelector("AIDrawerFormattedHtml").within(() => {
+          cy.get("h1").should("have.text", "Markdown title");
+          cy.get("li").should("have.length", 2);
+          cy.get("a").should("have.attr", "href", "https://zesty.io");
+          cy.get("code").should("have.text", "inline");
+        });
+        cy.getBySelector("AIDrawerFormattedHtml").should(
+          "not.contain.text",
+          "# Markdown"
+        );
+        cy.getBySelector("AIDrawerSystemOutput").should("not.exist");
+
+        cy.window().then((win) => {
+          cy.stub(win.navigator.clipboard, "writeText")
+            .as("writeText")
+            .resolves();
+        });
+        cy.getBySelector("AIDrawerCopyButton").click();
+        cy.get("@writeText").should("have.been.calledWith", MARKDOWN);
+      });
+
+      it("keeps prose and snake_case names as plain text", () => {
+        openDrawerWithReply(
+          JSON.stringify([
+            {
+              type: "SET_VALUE",
+              payload: {
+                refKey: "x",
+                value: "Update the page_title_field now",
+              },
+            },
+          ])
+        );
+
+        cy.getBySelector("AIDrawerSystemOutput").should(
+          "contain.text",
+          "Update the page_title_field now"
+        );
+        cy.getBySelector("AIDrawerFormattedHtml").should("not.exist");
+        cy.getBySelector("AIDrawerCopyButton").should("not.exist");
+      });
+
+      it("sanitizes HTML embedded in Markdown", () => {
+        openDrawerWithReply(
+          JSON.stringify([
+            {
+              type: "SET_VALUE",
+              payload: {
+                refKey: "markdown",
+                value: "# Safe\n\n<script>window.__mdxss=1</script>",
+              },
+            },
+          ])
+        );
+
+        cy.getBySelector("AIDrawerFormattedHtml").should(
+          "contain.text",
+          "Safe"
+        );
+        cy.window().its("__mdxss").should("not.exist");
+      });
+
+      it("renders a Markdown message reply formatted", () => {
+        openDrawerWithReply(MARKDOWN);
+
+        cy.getBySelector("AIDrawerMessage")
+          .find("[data-cy=AIDrawerFormattedHtml] h1")
+          .should("exist");
+      });
+    });
+
     it("has no auto-apply toggle in the settings", () => {
       openDrawerWithReply("Here is a friendlier headline.", () => {
         cy.getBySelector("AIDrawerSettings").click();

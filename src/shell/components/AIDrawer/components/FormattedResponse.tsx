@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { AnimatedText } from "./AnimatedText";
 import { CopyButton } from "./CopyButton";
 import { classifyResponse } from "../utils/classifyResponse";
+import { markdownToHtml } from "../utils/markdown";
 import {
   FormattedHtml,
   hasVisibleContent,
@@ -24,14 +25,18 @@ export const FormattedResponse = ({
   onGrow,
   textMaxWidth,
 }: FormattedResponseProps) => {
-  const isFormatted = useMemo(
-    () =>
-      classifyResponse(value) === "html" &&
-      hasVisibleContent(sanitizeHtml(value)),
-    [value]
-  );
+  // HTML and Markdown share one preview; Markdown is converted first.
+  const html = useMemo(() => {
+    const kind = classifyResponse(value);
 
-  if (!isFormatted) {
+    if (kind === "text") return null;
+
+    const converted = kind === "markdown" ? markdownToHtml(value) : value;
+
+    return hasVisibleContent(sanitizeHtml(converted)) ? converted : null;
+  }, [value]);
+
+  if (html === null) {
     return (
       <Box sx={{ maxWidth: textMaxWidth ?? "unset" }}>
         <AnimatedText text={value} animate={animate} onGrow={onGrow} />
@@ -41,7 +46,7 @@ export const FormattedResponse = ({
 
   return (
     <Box>
-      <FormattedHtml html={value} />
+      <FormattedHtml html={html} />
       <CopyButton value={value} />
     </Box>
   );

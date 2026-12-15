@@ -6,12 +6,14 @@ import { InlineEditor } from "./Editors/Inline.js";
 import { MarkdownEditor } from "./Editors/Markdown.js";
 import { HtmlEditor } from "./Editors/Html.js";
 
-export const convert = new showdown.Converter({
+export const CONVERTER_OPTIONS = {
   noHeaderId: true,
   tables: true,
   strikethrough: true,
   // backslashEscapesHTMLTags: true
-});
+};
+
+export const convert = new showdown.Converter(CONVERTER_OPTIONS);
 
 /**
  * Handle recieving and emitting markdown vs html
