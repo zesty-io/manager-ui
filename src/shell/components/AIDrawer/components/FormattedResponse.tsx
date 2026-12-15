@@ -2,7 +2,7 @@ import { Box } from "@mui/material";
 import { useMemo } from "react";
 import { AnimatedText } from "./AnimatedText";
 import { CopyButton } from "./CopyButton";
-import { classifyResponse } from "./classifyResponse";
+import { classifyResponse } from "../utils/classifyResponse";
 import {
   FormattedHtml,
   hasVisibleContent,

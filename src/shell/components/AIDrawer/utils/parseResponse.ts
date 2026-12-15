@@ -1,5 +1,5 @@
 import i18n from "shell/i18n";
-import type { ChatResponse } from "./ChatThread";
+import type { ChatResponse } from "../components/ChatThread";
 
 const toMessage = (value: string): ChatResponse => ({
   type: "MESSAGE",

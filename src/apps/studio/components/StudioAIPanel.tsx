@@ -14,22 +14,22 @@ import {
   GENERATED_IMAGE_REF_KEY,
   TONE_VALUES,
   scrollToEnd,
-} from "shell/components/AIDrawer/ChatThread";
-import { toChatResponses } from "shell/components/AIDrawer/parseResponse";
+} from "shell/components/AIDrawer/components/ChatThread";
+import { toChatResponses } from "shell/components/AIDrawer/utils/parseResponse";
 import {
   AiSelection,
   buildPromptRequest,
   buildSuggestionsRequest,
-} from "shell/components/AIDrawer/promptRequest";
-import { useApplySetValue } from "shell/components/AIDrawer/useApplySetValue";
+} from "shell/components/AIDrawer/utils/promptRequest";
+import { useApplySetValue } from "shell/components/AIDrawer/hooks/useApplySetValue";
 import {
   PromptImage,
   toImageFileZUIDs,
-} from "shell/components/AIDrawer/attachments";
+} from "shell/components/AIDrawer/utils/attachments";
 import {
   toAltTextEntry,
   useGenerateAltText,
-} from "shell/components/AIDrawer/useGenerateAltText";
+} from "shell/components/AIDrawer/hooks/useGenerateAltText";
 import { getRefRegistry } from "../../../engine/refRegistry";
 import { countLineChanges } from "../../../utility/countLineChanges";
 
