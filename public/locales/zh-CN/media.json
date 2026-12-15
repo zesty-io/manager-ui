@@ -198,5 +198,6 @@
   "uploadModalUploadingWithCount": "正在上传 {{count}} 个{{item}}",
   "uploadModalUploadingWithCount_other": "正在上传 {{count}} 个{{item}}",
   "uploadModalUploadMore": "上传更多",
-  "videoFilterAllTypes": "所有视频类型"
+  "videoFilterAllTypes": "所有视频类型",
+  "fileUpdateFailed": "更新文件失败"
 }
