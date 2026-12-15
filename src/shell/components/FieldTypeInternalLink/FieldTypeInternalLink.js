@@ -1,10 +1,32 @@
 import React, { useState } from "react";
 import debounce from "lodash/debounce";
 import { useTranslation } from "react-i18next";
+import { styled } from "@mui/material/styles";
 
 import { Select, Option } from "shell/components/legacy/Select";
 
-import styles from "./FieldTypeInternalLink.less";
+// The dropdown is absolutely positioned and shrink-to-fits to its content.
+// The search input's intrinsic (~20ch) width forces it wider than the field,
+// overflowing the page. Lock the popup to the field width and let the input
+// shrink into it; wrap long option labels instead of stretching the popup.
+const StyledSelect = styled(Select)({
+  "& .selections": {
+    boxSizing: "border-box",
+    width: "100%",
+    minWidth: "100%",
+    maxWidth: "100%",
+    "& input": {
+      boxSizing: "border-box",
+      minWidth: 0,
+      width: "100%",
+    },
+    "& li": {
+      whiteSpace: "normal",
+      overflowWrap: "anywhere",
+    },
+  },
+});
+
 export const FieldTypeInternalLink = React.memo(function FieldTypeInternalLink(
   props
 ) {
@@ -22,8 +44,7 @@ export const FieldTypeInternalLink = React.memo(function FieldTypeInternalLink(
 
   return (
     <article className={props.className}>
-      <Select
-        className={styles.FieldTypeInternalLink}
+      <StyledSelect
         style={{
           width: 100,
         }}
@@ -49,7 +70,7 @@ export const FieldTypeInternalLink = React.memo(function FieldTypeInternalLink(
         {props.options.map((option, i) => {
           return <Option key={i} {...option} />;
         })}
-      </Select>
+      </StyledSelect>
     </article>
   );
 });
