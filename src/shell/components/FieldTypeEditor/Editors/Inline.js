@@ -6,7 +6,7 @@ import { Box } from "@mui/material";
 // import { HtmlEditor } from "@aeaton/react-prosemirror";
 import { HtmlEditor } from "./react-prosemirror/HtmlEditor";
 import { Floater } from "@aeaton/react-prosemirror";
-import { MenuBar } from "./react-prosemirror/MenuBar";
+import { MenuBar, menuBarClasses } from "./react-prosemirror/MenuBar";
 
 import { schema } from "./react-prosemirror-schema";
 import { plugins } from "./react-prosemirror-plugins";
@@ -16,7 +16,6 @@ import { ImageResizeView } from "./prosemirror-views/ImageResizeView";
 import { IframeResizeView } from "./prosemirror-views/IframeResizeView";
 import { VideoResizeView } from "./prosemirror-views/VideoResizeView";
 
-import styles from "./Inline.less";
 export function InlineEditor(props) {
   const { t } = useTranslation();
 
@@ -41,7 +40,13 @@ export function InlineEditor(props) {
         version={props.version}
         onChange={props.onChange}
         render={({ editor, view }) => (
-          <section className={styles.InlineEditor}>
+          <Box
+            component="section"
+            sx={{
+              flex: 1,
+              [`& .${menuBarClasses.button}`]: { fontWeight: "bold" },
+            }}
+          >
             <Floater view={view}>
               <MenuBar
                 menu={inline({ mediaBrowser: props.mediaBrowser, t })}
@@ -49,7 +54,7 @@ export function InlineEditor(props) {
               />
             </Floater>
             {editor}
-          </section>
+          </Box>
         )}
         nodeViews={{
           image(node, view, getPos) {
