@@ -1,7 +1,4 @@
-import AllBlocksPage from "../pages/AllBlocksPage";
-import BlockPage from "../pages/BlockPage";
-import SchemaPage from "../../schema/pages/SchemaPage";
-import { API_ENDPOINTS } from "../../../support/api";
+import { API_ENDPOINTS } from "../../support/api";
 
 const CypressTestBlock = "Cypress Test Block";
 const CypressTestVariant = "Cypress Test Variant";
@@ -13,39 +10,44 @@ const TIMEOUT = {
 describe("All Blocks Tests", () => {
   before(() => {
     deleteTestDataModels();
-    AllBlocksPage.visit();
+    cy.visit("/blocks");
   });
 
   after(() => {
-    // SchemaPage.visit();
-    // SchemaPage.deleteModel(CypressTestBlock);
     deleteTestDataModels();
   });
 
   it("should show and traverse onboarding flow", () => {
-    AllBlocksPage.onboardingDialog.should("be.visible");
+    cy.getBySelector("onboarding-dialog").should("be.visible");
     const totalSteps = 3;
     for (let i = 0; i < totalSteps; i++) {
-      AllBlocksPage.clickOnboardingNextButton();
+      cy.getBySelector("onboarding-next-button").click(TIMEOUT);
     }
-    AllBlocksPage.onboardingDialog.should("not.exist");
+    cy.getBySelector("onboarding-dialog").should("not.exist");
   });
 
   // Skiped since starter blocks are introduced.
   it.skip("creates new block with default values", () => {
-    AllBlocksPage.createBlock(CypressTestBlock);
-    cy.contains(CypressTestBlock, TIMEOUT).should("exist");
-    SchemaPage.visit();
-    SchemaPage.addSingleLineTextFieldWithDefaultValue(
-      CypressTestBlock,
-      "Foo",
-      "Default Foo"
+    cy.getBySelector("create-block-button", TIMEOUT).click(TIMEOUT);
+    cy.getBySelector("create-model-display-name-input", TIMEOUT).type(
+      CypressTestBlock
     );
-    AllBlocksPage.visit();
+    cy.getBySelector("create-model-submit-button", TIMEOUT).click();
+    cy.contains(CypressTestBlock, TIMEOUT).should("exist");
+    cy.visit("/schema");
+    cy.contains(CypressTestBlock).click(TIMEOUT);
+    cy.getBySelector("AddFieldBtn").click(TIMEOUT);
+    cy.contains("Single Line Text").click();
+    cy.getBySelector("FieldFormInput_label").type("Foo");
+    cy.getBySelector("RulesTabBtn").click();
+    cy.getBySelector("DefaultValueCheckbox").click();
+    cy.getBySelector("DefaultValueInput").type("Default Foo");
+    cy.getBySelector("FieldFormAddFieldBtn").click();
+    cy.visit("/blocks");
   });
 
   it("creates new block with default values", () => {
-    AllBlocksPage.visit();
+    cy.visit("/blocks");
     cy.get('[data-cy="create_new_content_item"]').click();
     cy.get('[data-cy="starter-block-card"]:eq(1)').click();
     cy.get('[data-cy="select-block-type-next-button"]').click();
@@ -55,39 +57,41 @@ describe("All Blocks Tests", () => {
     cy.intercept("POST", "/v1/content/models").as("createModel");
     cy.get('[data-cy="starter-block-form-submit"]').click();
     cy.wait("@createModel");
-    AllBlocksPage.visit();
+    cy.visit("/blocks");
   });
 
   it("searches for a block", () => {
-    AllBlocksPage.searchBlocksInput.type(CypressTestBlock);
+    cy.getBySelector("search-blocks-input").type(CypressTestBlock);
     cy.contains(CypressTestBlock).should("exist");
   });
 
   it("shows no results when no blocks are found", () => {
-    AllBlocksPage.searchBlocksInput.find("input").clear();
-    AllBlocksPage.searchBlocksInput.type("Non Existent Block");
+    cy.getBySelector("search-blocks-input").find("input").clear();
+    cy.getBySelector("search-blocks-input").type("Non Existent Block");
     cy.contains(
       'Your search "Non Existent Block" could not find any results'
     ).should("exist");
   });
 
   it("navigates to block detail page", () => {
-    AllBlocksPage.visit();
+    cy.visit("/blocks");
     cy.contains(CypressTestBlock, TIMEOUT).click();
     cy.contains("Start Creating Variants Now", TIMEOUT).should("exist");
   });
 
   it("creates a variant with default values", () => {
-    AllBlocksPage.visit();
+    cy.visit("/blocks");
     cy.contains(CypressTestBlock).click(TIMEOUT);
-    BlockPage.createVariant(CypressTestVariant);
+    cy.getBySelector("create-variant-button").click();
+    cy.getBySelector("variant-name-input").type(CypressTestVariant);
+    cy.getBySelector("create-variant-confirm-button").click();
     cy.contains(new RegExp(`${CypressTestBlock}:\\s*${CypressTestVariant}`), {
       timeout: 15_000,
     }).should("exist");
   });
 
   it("creates a variant with no variant name", () => {
-    AllBlocksPage.visit();
+    cy.visit("/blocks");
     cy.contains(CypressTestBlock).click(TIMEOUT);
     cy.getBySelector("create-variant-button-header").click();
     cy.getBySelector("variant-name-input").clear();

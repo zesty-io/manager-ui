@@ -2,9 +2,24 @@
 
 Scoped guidance for `cypress/`. Moved from the root `CLAUDE.md`.
 
+## Where a test goes
+
+One rule at every level:
+
+- **Folder = app**, named as in `src/apps` (`content-editor`, `code-editor`, `release`, …). `shell`, `search` and `i18n` hold cross-app tests. A spec lives in the app whose route it visits.
+- **File = one user-facing feature.** A new test goes in its feature's file; a new feature gets a new file.
+- **`describe` = one behaviour of that feature.**
+- **`it` = one outcome.**
+
+Split a file that covers more than one feature into prefixed files in the same folder (`inspector-text.spec.js`, `inspector-links.spec.js`), not subfolders. Size alone is not a reason to split.
+
+Conventions: folders one level deep, `kebab-case` file names, plain specs with no page objects, shared helpers in `cypress/support`.
+
+Moving or renaming a spec: update its path in `timings.json` (cypress-split keys runtimes by path) and in `.github/workflows/ci.yaml` if it is one of the specs that run alone.
+
 ## Testing with Cypress
 
-Specs live in `cypress/e2e/<area>/<file>.spec.js`. Required setup: a `cypress.env.json` at the repo root with `{ "email", "password" }` plus the env vars consumed by the custom commands (`API_AUTH`, `COOKIE_NAME`, etc. — see `cypress.config.js`).
+Specs live in `cypress/e2e/<app>/<feature>.spec.js` (see "Where a test goes" below). Required setup: a `cypress.env.json` at the repo root with `{ "email", "password" }` plus the env vars consumed by the custom commands (`API_AUTH`, `COOKIE_NAME`, etc. — see `cypress.config.js`).
 
 Custom commands (`cypress/support/commands.js`) — use these instead of hand-rolling:
 
