@@ -1,6 +1,6 @@
 import { memo, useMemo, useState } from "react";
 
-import { TextField, Select, MenuItem, Autocomplete } from "@mui/material";
+import { Box, TextField, Select, MenuItem, Autocomplete } from "@mui/material";
 import { useTranslation } from "react-i18next";
 
 import { FieldShell } from "../../../../components/Editor/Field/FieldShell";
@@ -24,7 +24,6 @@ const CANONICAL_OPTS = [
   },
 ];
 
-import styles from "./CanonicalTag.less";
 export const CanonicalTag = memo(function CanonicalTag(props) {
   const { t } = useTranslation();
   const [whitelist, setWhitelist] = useState(props.whitelist);
@@ -57,7 +56,11 @@ export const CanonicalTag = memo(function CanonicalTag(props) {
   };
 
   return (
-    <article className={styles.CanonicalTag} data-cy="canonicalTag">
+    <Box
+      component="article"
+      sx={{ "& label": { display: "flex", alignItems: "center" } }}
+      data-cy="canonicalTag"
+    >
       <FieldShell
         settings={{
           label: t("content.itemEditMetaCanonicalTag"),
@@ -78,7 +81,7 @@ export const CanonicalTag = memo(function CanonicalTag(props) {
             </a>
           </small>
         ) : (
-          <div className={styles.settings}>
+          <div>
             <Autocomplete
               options={canonicalOptions}
               value={canonicalOptions.find((option) => option.value === mode)}
@@ -141,6 +144,6 @@ export const CanonicalTag = memo(function CanonicalTag(props) {
           </div>
         )}
       </FieldShell>
-    </article>
+    </Box>
   );
 });

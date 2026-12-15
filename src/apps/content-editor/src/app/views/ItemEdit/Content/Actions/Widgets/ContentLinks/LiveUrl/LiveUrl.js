@@ -3,8 +3,8 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faHome, faLink, faUnlink } from "@fortawesome/free-solid-svg-icons";
 
 import { useDomain } from "shell/hooks/use-domain";
-import styles from "./LiveUrl.less";
 
+import Box from "@mui/material/Box";
 import Link from "@mui/material/Link";
 import { useTranslation } from "react-i18next";
 
@@ -41,9 +41,9 @@ export function LiveUrl(props) {
       <span>{t("content.itemEditLive")}</span>
     </Link>
   ) : (
-    <span className={styles.Unpublished}>
+    <Box component="span" sx={{ color: "grey.400" }}>
       <FontAwesomeIcon icon={faUnlink} style={{ marginRight: "8px" }} />
       <span>{t("content.itemEditOffline")}</span>
-    </span>
+    </Box>
   );
 }

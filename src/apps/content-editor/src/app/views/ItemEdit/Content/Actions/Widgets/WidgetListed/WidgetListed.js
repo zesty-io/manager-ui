@@ -14,7 +14,6 @@ import { FieldTypeSort, theme } from "@zesty-io/material";
 import Tooltip from "@mui/material/Tooltip";
 import InfoIcon from "@mui/icons-material/InfoOutlined";
 
-import styles from "./WidgetListed.less";
 import { useTranslation } from "react-i18next";
 export const WidgetListed = memo(function WidgetListed(props) {
   const { t } = useTranslation();
@@ -29,8 +28,11 @@ export const WidgetListed = memo(function WidgetListed(props) {
   };
   return (
     <Card
-      className={styles.WidgetListed}
-      sx={{ mb: 3, backgroundColor: "transparent" }}
+      sx={{
+        mb: 3,
+        backgroundColor: "transparent",
+        "& span": { display: "flex", alignItems: "center" },
+      }}
       elevation={0}
     >
       <CardHeader
