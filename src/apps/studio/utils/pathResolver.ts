@@ -3,7 +3,13 @@ import { searchItems } from "../../../shell/store/content";
 
 export const normalizePath = (path?: string) => {
   if (!path) return "/";
-  const decoded = decodeURIComponent(path.trim());
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(path.trim());
+  } catch {
+    // Malformed percent-encoding (e.g. ?path=%zz) falls back to the root
+    return "/";
+  }
   if (!decoded || decoded === "/") return "/";
   const withLeading = decoded.startsWith("/") ? decoded : `/${decoded}`;
   const trimmedTrailing = withLeading.replace(/\/+$/, "");
