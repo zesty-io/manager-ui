@@ -68,6 +68,7 @@ const LATIN_ACRONYMS = new Set(
     "WMV",
     "AVI",
     "FLV",
+    "SVG",
   ].flatMap((w) => [w, `${w}S`])
 );
 

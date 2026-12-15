@@ -244,5 +244,6 @@
   "uploadModalUploadingWithCount_many": "Загружается {{item}}: {{count}}",
   "uploadModalUploadingWithCount_other": "Загружается {{item}}: {{count}}",
   "uploadModalUploadMore": "Загрузить еще",
-  "videoFilterAllTypes": "Все типы видео"
+  "videoFilterAllTypes": "Все типы видео",
+  "fileUpdateFailed": "Не удалось обновить файл"
 }
