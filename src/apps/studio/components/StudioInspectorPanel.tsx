@@ -145,7 +145,16 @@ const getBooleanOptions = (slot: ElementSlot, t: TFunction) => {
   ];
 };
 
-const SVG_SWAP_RESET_KEYS = ["source", "src", "alt", "poster"];
+const SVG_SWAP_RESET_KEYS = [
+  "source",
+  "src",
+  "alt",
+  "poster",
+  "controls",
+  "autoplay",
+  "muted",
+  "loop",
+];
 
 // A link's `target` is not a boolean attribute — it holds "_blank" — but the
 // design offers it as a plain Yes/No, so the panel does the translation.
