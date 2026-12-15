@@ -410,13 +410,87 @@ describe("AI drawer", () => {
     it("shows a suggestion with no Apply button, and never applies it", () => {
       openDrawerWithReply(CODE_EDITOR_REPLY);
 
-      cy.getBySelector("AIDrawerSystemOutput").should(
-        "contain.text",
-        "<h1>Hi</h1>"
-      );
+      cy.getBySelector("AIDrawerFormattedHtml").should("exist");
       cy.getBySelector("AIDrawerSetValue").should("not.exist");
       cy.getBySelector("toast").should("not.exist");
       cy.get("@approve.all").should("have.length", 0);
+    });
+
+    describe("formatted HTML", () => {
+      const HTML = "<h1>Formatted title</h1><p>Body</p>";
+
+      it("renders HTML as elements with a Copy button that copies the raw HTML", () => {
+        openDrawerWithReply(
+          JSON.stringify([
+            { type: "SET_VALUE", payload: { refKey: "wysiwyg", value: HTML } },
+          ])
+        );
+
+        cy.getBySelector("AIDrawerFormattedHtml")
+          .find("h1")
+          .should("have.text", "Formatted title");
+        cy.getBySelector("AIDrawerFormattedHtml").should(
+          "not.contain.text",
+          "<h1>"
+        );
+        cy.getBySelector("AIDrawerSystemOutput").should("not.exist");
+
+        cy.window().then((win) => {
+          cy.stub(win.navigator.clipboard, "writeText")
+            .as("writeText")
+            .resolves();
+        });
+        cy.getBySelector("AIDrawerCopyButton").click();
+        cy.get("@writeText").should("have.been.calledWith", HTML);
+        cy.getBySelector("AIDrawerCopyButton").should("contain.text", "Copied");
+      });
+
+      it("strips script and style content", () => {
+        openDrawerWithReply(
+          JSON.stringify([
+            {
+              type: "SET_VALUE",
+              payload: {
+                refKey: "wysiwyg",
+                value:
+                  "<style>p{color:red}</style><script>window.__xss=1</script><p>Safe</p>",
+              },
+            },
+          ])
+        );
+
+        cy.getBySelector("AIDrawerFormattedHtml")
+          .should("contain.text", "Safe")
+          .and("not.contain.text", "color:red")
+          .and("not.contain.text", "__xss");
+        cy.window().its("__xss").should("not.exist");
+      });
+
+      it("keeps prose and `a < b` as plain text with no Copy button", () => {
+        openDrawerWithReply(
+          JSON.stringify([
+            {
+              type: "SET_VALUE",
+              payload: { refKey: "x", value: "if a < b then c" },
+            },
+          ])
+        );
+
+        cy.getBySelector("AIDrawerSystemOutput").should(
+          "contain.text",
+          "if a < b then c"
+        );
+        cy.getBySelector("AIDrawerFormattedHtml").should("not.exist");
+        cy.getBySelector("AIDrawerCopyButton").should("not.exist");
+      });
+
+      it("renders a HTML message reply formatted", () => {
+        openDrawerWithReply(HTML);
+
+        cy.getBySelector("AIDrawerMessage")
+          .find("[data-cy=AIDrawerFormattedHtml] h1")
+          .should("exist");
+      });
     });
 
     it("has no auto-apply toggle in the settings", () => {
