@@ -70,6 +70,10 @@ class CSVImportBody extends Component {
 
   chunkSize = 30;
 
+  // Set synchronously: state.inFlight only disables the button after the next
+  // render, so a second click can arrive before it does.
+  isImporting = false;
+
   componentDidMount() {
     // if there are no fields, we need to fetch them here
     if (!this.props.fields || !this.props.fields.length) {
@@ -235,6 +239,9 @@ class CSVImportBody extends Component {
   };
 
   handleCreateItems = () => {
+    if (this.isImporting) {
+      return;
+    }
     this.setState({ failure: [] });
     if (!this.props.model?.type === "dataset" && !this.state.webMaps.pathPart) {
       return this.props.dispatch(
@@ -300,11 +307,16 @@ class CSVImportBody extends Component {
       };
     });
 
+    this.isImporting = true;
     this.setState({ mappedMetaItems, inFlight: true }, () => {
       // we make the fetch call after state has been set
-      this.createAllItems().then(() => {
-        this.setState({ inFlight: false, complete: true });
-      });
+      this.createAllItems()
+        .then(() => {
+          this.setState({ inFlight: false, complete: true });
+        })
+        .finally(() => {
+          this.isImporting = false;
+        });
     });
   };
 

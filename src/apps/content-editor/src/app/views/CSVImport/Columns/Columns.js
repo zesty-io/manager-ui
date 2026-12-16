@@ -51,6 +51,7 @@ export default function Columns(props) {
               </Box>
               <Select
                 name={colName}
+                data-cy={`csv-import-column-map-${index}`}
                 value={props.fieldMaps[col] || "none"}
                 onChange={(evt) => {
                   props.handleMap(evt.target.value, col);
@@ -59,7 +60,11 @@ export default function Columns(props) {
               >
                 <MenuItem value="none">{t("content.csvImportNone")}</MenuItem>
                 {filterDeactivated.map((field) => (
-                  <MenuItem key={field.name} value={field.name}>
+                  <MenuItem
+                    key={field.name}
+                    value={field.name}
+                    data-cy={`csv-import-field-${field.name}`}
+                  >
                     {field.label}
                   </MenuItem>
                 ))}
