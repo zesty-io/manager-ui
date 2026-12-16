@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - Install: `npm install --legacy-peer-deps` (CI uses this flag — peer deps don't resolve cleanly without it).
 - Dev server: `npm start` — webpack-dev-server on `http://0.0.0.0:8080` against the **dev** API. Use `npm run start:stage` to point at stage, or `npm run start:local` for `local` config.
-- Build: `npm run build:prod` (also `:dev`, `:stage`, `:local`). Output goes to `build/`.
+- Build: `npm run build:prod` (also `:dev`, `:stage`, `:local`). Output goes to `build/`. `build:prod` and `build:stage` end with `npm run check:bundle-size`, which fails the build when a chunk exceeds `bundle-budget.json` (gzip) or contains istanbul instrumentation. Run `npm run check:bundle-size` alone to re-check an existing `build/`.
 - Cypress E2E: `npm run test:open` or `npm test` (needs root `cypress.env.json` with `{email, password}`); one spec: `./node_modules/.bin/cypress run --spec "cypress/e2e/<area>/<file>.spec.js"`; dev server + tests: `npm run ci`.
 
 Node is pinned to **22.19.0** via Volta and CI. `pretty-quick` runs on staged files via the husky `pre-commit` hook, separately from lint.
@@ -208,7 +208,7 @@ Things the codebase actively avoids — flag if you see them in a PR:
 ## Branch & PR flow
 
 - PRs target **`dev`**. After merge, automation cascades changes through `dev → stage → beta → stable` via auto-generated PRs (`.github/workflows/cd-*.yaml`). Each promotion still requires a human merge.
-- **Lint and typecheck gate, no build gate.** `.github/workflows/ci.yaml` runs Cypress (`npm run ci`), plus `npm run lint` and `npx tsc --noEmit` in the `setup` job, which gates the e2e jobs; `all_tests_passed` requires all of them. Nothing runs `npm run build:*` in CI.
+- **Lint, typecheck and bundle-size gates.** `.github/workflows/ci.yaml` runs Cypress (`npm run ci`), plus `npm run lint` and `npx tsc --noEmit` in the `setup` job, which gates the e2e jobs; `all_tests_passed` requires all of them. `.github/workflows/bundle-size.yml` runs `npm run build:prod` (which includes the bundle-size check) and posts a sticky size comment. Raising a limit means editing `bundle-budget.json` in the PR and justifying it.
 - Three Claude workflows also run on PRs (`claude-auto-reviewer.yml`, `claude-issue-critique.yml`, `claude-qa.yml`), none blocking. CI internals (e2e concurrency queue, QA jobs, reviewer prompt split, `cypress-split` runners, `timings.json`, coverage comment) are in [`.github/CLAUDE.md`](.github/CLAUDE.md); read it before editing workflows or `ci/`.
 - Pre-commit (`.husky/pre-commit`) runs `pretty-quick --staged` only. There is no pre-push hook.
 - Commit/PR titles follow `[Area] - Description` (e.g. `Content - Prevent app from crashing…`); the PR number is appended on merge by GitHub. No conventional-commits prefixes.

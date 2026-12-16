@@ -32,3 +32,6 @@ devserver.log
 
 # local /review-* skill output
 .reviews/
+
+# Bundle-size check output (ci/scripts/bundle_size.js)
+.bundle-size/
