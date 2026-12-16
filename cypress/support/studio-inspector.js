@@ -129,6 +129,28 @@ export const videoNode = (codeId) =>
     attrSlot("poster"),
   ]);
 
+// An inline <svg>: one Source slot carrying its whole markup, with the
+// address attributes already stripped by the bridge.
+export const markupSlot = (markup) => ({
+  kind: "markup",
+  key: "source",
+  isDynamic: false,
+  value: markup,
+  sourceValue: markup,
+  layoutEditable: true,
+  control: "text",
+});
+
+export const svgNode = (codeId, markup) =>
+  elementNode(codeId, "svg", [markupSlot(markup)]);
+
+export const SVG_MARKUP =
+  '<svg class="logo" width="10" viewBox="0 0 10 10"><path d="M0 0h10v10z"></path></svg>';
+export const SVG_SOURCE = SVG_MARKUP.replace(
+  "<svg ",
+  '<svg data-layout-id="1" '
+);
+
 // A link. Its `href` is bound to a field, so the raw template value is a
 // Parsley expression while the rendered page shows the resolved URL. `target`
 // mirrors the bridge's SUPPORTED_ELEMENTS.a, which exposes both.
