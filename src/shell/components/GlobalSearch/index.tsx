@@ -162,7 +162,11 @@ export const GlobalSearch = () => {
     const controller = new AbortController();
     setIsFetchingContentSearchResults(true);
     //Update contents in store to provide access to other search hooks
-    dispatch(searchItems(apiQueryTerm, undefined, controller.signal))
+    dispatch(
+      searchItems(apiQueryTerm, undefined, controller.signal, {
+        silent: true,
+      })
+    )
       //@ts-ignore
       .then((res) => {
         // Ignore responses for superseded terms

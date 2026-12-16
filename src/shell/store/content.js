@@ -329,12 +329,14 @@ export function searchItems(
     dir: "DESC",
     limit: "100",
   },
-  signal
+  signal,
+  { silent = false } = {}
 ) {
   return (dispatch) => {
     return dispatch({
       type: "FETCH_RESOURCE",
       signal,
+      silent,
       uri: `${CONFIG.API_INSTANCE}/search/items?q=${term}&order=${
         query.order
       }&dir=${query.dir}&limit=${query.limit}${
@@ -349,7 +351,7 @@ export function searchItems(
               return acc;
             }, {}),
           });
-        } else {
+        } else if (!silent) {
           dispatch(
             notify({
               kind: "warn",
@@ -363,7 +365,7 @@ export function searchItems(
       },
       error: (err) => {
         // Superseded requests are aborted on purpose
-        if (err?.name === "AbortError") return;
+        if (err?.name === "AbortError" || silent) return;
         dispatch(
           notify({
             kind: "warn",

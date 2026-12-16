@@ -149,4 +149,33 @@ describe("Global Search: Search Bar", () => {
     // No partial-term (per-keystroke) request should have fired
     cy.get("@searchItems.all").should("have.length", 1);
   });
+
+  it("Shows no toast while typing a ZUID character by character", () => {
+    const ZUID = "10-90e3c487de-m62";
+
+    // Spies, not stubs: requests hit the real API so contract changes surface
+    cy.intercept("GET", "**/search/items*").as("zuidSearch");
+    cy.intercept({
+      method: "GET",
+      pathname: "**/search/items",
+      query: { q: ZUID },
+    }).as("fullZuidSearch");
+
+    cy.visit("/content");
+
+    // Delay exceeds the search debounce so every partial ZUID is requested
+    cy.getBySelector("global-search-textfield")
+      .find("input")
+      .should("exist")
+      .click()
+      .type(ZUID, { delay: 400 });
+
+    cy.getBySelector("global-search-textfield")
+      .find("input")
+      .should("have.value", ZUID);
+
+    cy.wait("@fullZuidSearch");
+    cy.get("@zuidSearch.all").should("have.length.greaterThan", 1);
+    cy.getBySelector("toast").should("not.exist");
+  });
 });
