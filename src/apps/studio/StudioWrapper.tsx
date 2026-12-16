@@ -1,3 +1,4 @@
+import CloseRounded from "@mui/icons-material/CloseRounded";
 import SaveRoundedIcon from "@mui/icons-material/SaveRounded";
 import {
   Alert,
@@ -5,8 +6,10 @@ import {
   Button,
   CircularProgress,
   Dialog,
+  IconButton,
   Modal,
   Paper,
+  Snackbar,
 } from "@mui/material";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -14,6 +17,7 @@ import { useDispatch, useSelector, useStore } from "react-redux";
 import { useTranslation } from "react-i18next";
 import { MemoryRouter, useHistory, useLocation } from "react-router";
 import { cloneDeep } from "lodash";
+import { v4 as uuidv4 } from "uuid";
 import type {
   AppState,
   SaveItemFailure,
@@ -61,8 +65,10 @@ import {
   isMediaSlotDatatype,
   isTextReferenceableDatatype,
 } from "./components/studioFieldMeta";
-import { parseParsleyRef } from "./components/studioParsley";
+import { buildBlockParsley, parseParsleyRef } from "./components/studioParsley";
 import { StudioLayersPanel } from "./components/StudioLayersPanel";
+import { StudioBlocksPanel } from "./components/StudioBlocksPanel";
+import { StudioBlockDropOverlay } from "./components/StudioBlockDropOverlay";
 import { StudioFreestyleAlert } from "./components/StudioFreestyleAlert";
 import { StudioAIPanel } from "./components/StudioAIPanel";
 import { StudioAIPreview } from "./components/StudioAIPreview";
@@ -78,10 +84,13 @@ import {
 import { useStudioBridge } from "./hooks/useStudioBridge";
 import { HOST_SOURCE } from "./bridge/protocol";
 import {
+  BlockDropPosition,
+  BlockDropTarget,
   ConnectField,
   ElementSlot,
   InteractionMode,
   LayoutBreadcrumbItem,
+  StudioDraggingBlock,
   usesContentEditing,
   usesLayoutGrammar,
 } from "./hooks/studioTypes";
@@ -103,6 +112,10 @@ import {
 } from "shell/fieldTypes";
 
 const drawerWidth = 440;
+
+// How long a block dropped on the canvas waits for the bridge to say where
+// it lands, when that answer is still on its way.
+const BLOCK_DROP_WAIT_MS = 200;
 
 // Duration the dark refresh overlay takes to fade in/out. Kept in sync with
 // the `transition` on the overlay in StudioPreview.
@@ -198,6 +211,13 @@ export const StudioWrapper = () => {
   const [showPendingLayoutModal, setShowPendingLayoutModal] = useState(false);
   const [showSaveChangesModal, setShowSaveChangesModal] = useState(false);
   const [isAiPanelOpen, setIsAiPanelOpen] = useState(false);
+  const [isBlocksPanelOpen, setIsBlocksPanelOpen] = useState(false);
+  // The block variant being dragged out of the Blocks panel, if any.
+  const [draggingBlock, setDraggingBlock] =
+    useState<StudioDraggingBlock | null>(null);
+  const [showBlockSaveSnackbar, setShowBlockSaveSnackbar] = useState(false);
+  // Whether the canvas's bridge can place a block (BRIDGE_READY capability).
+  const [canvasSupportsBlocks, setCanvasSupportsBlocks] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [interactionMode, setInteractionMode] =
     useState<InteractionMode>("content");
@@ -369,6 +389,13 @@ export const StudioWrapper = () => {
       direction?: "undo" | "redo";
       codeIds?: string[];
       fields?: { fieldZuid: string; itemZuid: string }[];
+      // blockDropTargetAt: the pointer, in the iframe's viewport px.
+      x?: number;
+      y?: number;
+      // insertBlockPlaceholder: what the canvas shows until save.
+      placeholderId?: string;
+      blockName?: string;
+      variantName?: string;
     }) => {
       const iframeWindow = iframeRef.current?.contentWindow;
       if (!iframeWindow) return;
@@ -1077,7 +1104,25 @@ export const StudioWrapper = () => {
     []
   );
   const aiBridgeReadyRef = useRef<(path?: string) => void>(() => {});
+  // Where a block dragged over the canvas would land: the bridge's latest
+  // answer, and how many of the questions sent it has answered. A drop that
+  // lands while one is still unanswered waits for it (BLOCK_DROP_WAIT_MS).
+  const blockDropTargetRef = useRef<BlockDropTarget | null>(null);
+  const blockDropSentRef = useRef(0);
+  const blockDropAnsweredRef = useRef(0);
+  const blockDropWaiterRef = useRef<null | (() => void)>(null);
+  // Block includes inserted per region since its last save or canvas load,
+  // with how often each already occurred there. A region whose staged source
+  // still holds one is not reordered until save: a reorder re-inserts the
+  // region's layout elements as one run, which would move the include in
+  // source while the canvas placeholder stays put. Undo and redo change the
+  // staged source, so they release and retake the lock; save, discard and a
+  // canvas load forget the records.
+  const blockInsertsRef = useRef(
+    new Map<string, { parsley: string; countBefore: number }[]>()
+  );
   const handleLayoutRegionSaved = useCallback((codeId: string) => {
+    blockInsertsRef.current.delete(codeId);
     // Undo history's base is no longer the stored state, and a partly failed
     // save does not reload the canvas to reset it.
     historyRef.current?.markBaseUnsaved();
@@ -1096,6 +1141,10 @@ export const StudioWrapper = () => {
       // change into the fresh frame.
       historyBridgeReadyRef.current(capabilities);
       aiBridgeReadyRef.current(path);
+      // A fresh canvas: no placeholders, and no reply still owed.
+      blockInsertsRef.current.clear();
+      blockDropAnsweredRef.current = blockDropSentRef.current;
+      setCanvasSupportsBlocks(!!capabilities?.includes("blockInsert"));
     },
     []
   );
@@ -1125,6 +1174,29 @@ export const StudioWrapper = () => {
       ),
     []
   );
+  const handleBlockDropTarget = useCallback(
+    (target: BlockDropTarget | null) => {
+      // Nothing asked is still unanswered: a late reply from an earlier drag.
+      if (blockDropAnsweredRef.current >= blockDropSentRef.current) return;
+      blockDropAnsweredRef.current += 1;
+      blockDropTargetRef.current = target;
+      if (blockDropAnsweredRef.current >= blockDropSentRef.current) {
+        blockDropWaiterRef.current?.();
+      }
+    },
+    []
+  );
+  // The bridge refused the placeholder for the block just inserted, so the
+  // canvas would not show what the source holds: take the insert back.
+  const blockPlaceholderRefusedRef = useRef<(placeholderId: string) => void>(
+    () => {}
+  );
+  const handleBlockPlaceholderResult = useCallback(
+    (placeholderId: string, ok: boolean) => {
+      if (!ok) blockPlaceholderRefusedRef.current(placeholderId);
+    },
+    []
+  );
   // Escape ends whatever was being edited on the canvas.
   const handleCanvasEscape = useCallback(
     () => historyRef.current?.closeStep({ force: false }),
@@ -1139,7 +1211,7 @@ export const StudioWrapper = () => {
   const {
     pendingLayoutCodeIds,
     isSavingLayout,
-    handleDiscardPendingLayoutSave,
+    handleDiscardPendingLayoutSave: discardPendingLayoutSave,
     handleSavePendingLayout,
     handleSaveAndPublishPendingLayout,
     handleTemplateSourceMap,
@@ -1154,6 +1226,8 @@ export const StudioWrapper = () => {
     handleLayoutWrapInLink,
     handleLayoutUnwrapLink,
     handleLayoutLinkAttrUpdate,
+    canInsertBlockAt,
+    handleLayoutInsertBlock,
     stageLayoutSourceUpdate,
     readStagedLayoutSource,
     getLayoutRegionSnapshot,
@@ -1176,6 +1250,31 @@ export const StudioWrapper = () => {
     onBeforeLayoutWrite: handleBeforeLayoutWrite,
   });
   const hasPendingLayoutChanges = pendingLayoutCodeIds.length > 0;
+
+  const countOccurrences = (source: string, text: string) =>
+    source.split(text).length - 1;
+  const handleDiscardPendingLayoutSave = useCallback(
+    (onComplete?: () => void) => {
+      blockInsertsRef.current.clear();
+      discardPendingLayoutSave(onComplete);
+    },
+    [discardPendingLayoutSave]
+  );
+  const isReorderLockedByBlock = useCallback(
+    (codeId: string) => {
+      const inserts = blockInsertsRef.current.get(codeId);
+      if (!inserts?.length) return false;
+      // Nothing staged (undone past the insert): unlocked, but the records
+      // stay so a redo locks again.
+      const { source, region } = getLayoutRegionSnapshot(codeId);
+      if (!region || typeof source !== "string") return false;
+      return inserts.some(
+        ({ parsley, countBefore }) =>
+          countOccurrences(source, parsley) > countBefore
+      );
+    },
+    [getLayoutRegionSnapshot]
+  );
   const canPublishPendingLayout = useMultiPermission(
     "PUBLISH",
     pendingLayoutCodeIds
@@ -1783,6 +1882,7 @@ export const StudioWrapper = () => {
     openInspectorForLayoutElement,
     canDrop: canDropLayersNode,
     handleNodeDrop: handleLayersNodeDrop,
+    getBlockInsertTarget,
   } = useStudioLayersTree({
     interactionMode,
     postCommandToBridge,
@@ -1797,6 +1897,7 @@ export const StudioWrapper = () => {
     selectedLayout,
     inspectorSelection,
     dndDisabled: isSavingLayout || isRefreshing,
+    isReorderLocked: isReorderLockedByBlock,
   });
 
   // The tree describes the current document — drop it whenever the iframe
@@ -1910,6 +2011,8 @@ export const StudioWrapper = () => {
     onEscape: handleCanvasEscape,
     onHistoryKey: handleHistoryKey,
     onHistoryRestored: handleHistoryRestored,
+    onBlockDropTarget: handleBlockDropTarget,
+    onBlockPlaceholderResult: handleBlockPlaceholderResult,
   });
 
   const handlePreviewFrameLoad = useCallback(() => {
@@ -2587,9 +2690,193 @@ export const StudioWrapper = () => {
 
   const handleToggleAiPanel = useCallback(() => {
     // Land any debounced Inspector write before the AI reads the source.
-    if (!isAiPanelOpen) flushPendingPatches();
+    if (!isAiPanelOpen) {
+      flushPendingPatches();
+      setIsBlocksPanelOpen(false);
+    }
     setIsAiPanelOpen((open) => !open);
   }, [flushPendingPatches, isAiPanelOpen]);
+
+  // Blocks write view source, so they follow the AI's gate, and need a canvas
+  // whose bridge can show the placeholder.
+  const blocksAllowed =
+    usesLayoutGrammar(interactionMode) &&
+    canEditLayout &&
+    !isFreestyleLayout &&
+    canvasSupportsBlocks;
+  const showBlocksPanel = isBlocksPanelOpen && blocksAllowed;
+  // The same gates as a reorder, plus the AI preview: the canvas is then not
+  // the page's markup.
+  const blockDropDisabled =
+    isSavingLayout || isRefreshing || isAiPreviewing || isRevertingToBase;
+
+  useEffect(() => {
+    if (!blocksAllowed) setIsBlocksPanelOpen(false);
+  }, [blocksAllowed]);
+
+  // A drag source that unmounts mid-drag never sends dragend.
+  useEffect(() => {
+    if (!showBlocksPanel) setDraggingBlock(null);
+  }, [showBlocksPanel]);
+
+  // Nothing left to save, whether saved, discarded or undone.
+  useEffect(() => {
+    if (!hasPendingLayoutChanges) setShowBlockSaveSnackbar(false);
+  }, [hasPendingLayoutChanges]);
+
+  const handleToggleBlocksPanel = useCallback(() => {
+    if (!isBlocksPanelOpen) setIsAiPanelOpen(false);
+    setIsBlocksPanelOpen((open) => !open);
+  }, [isBlocksPanelOpen]);
+
+  const handleBlockDragStart = useCallback((block: StudioDraggingBlock) => {
+    blockDropTargetRef.current = null;
+    // A reply lost in an earlier drag must not hold every later drop.
+    blockDropAnsweredRef.current = blockDropSentRef.current;
+    setDraggingBlock(block);
+  }, []);
+  // The drop has already taken what it needs; a reply it waits on still
+  // arrives after this.
+  const handleBlockDragEnd = useCallback(() => setDraggingBlock(null), []);
+
+  // The last placeholder posted, with its step and its region as it was
+  // before the insert, so a refusal can take the insert back.
+  const lastBlockInsertRef = useRef<{
+    placeholderId: string;
+    stepId: number | null;
+    codeId: string;
+    before: ReturnType<typeof getLayoutRegionSnapshot>;
+  } | null>(null);
+  blockPlaceholderRefusedRef.current = (placeholderId: string) => {
+    const last = lastBlockInsertRef.current;
+    if (!last || last.placeholderId !== placeholderId) return;
+    lastBlockInsertRef.current = null;
+    setShowBlockSaveSnackbar(false);
+    // The canvas never showed the insert, so it is discarded rather than
+    // undone: nothing to restore there, and nothing left to redo. Without
+    // that step (no history, or something newer on top), put the region back.
+    const discarded =
+      last.stepId !== null && studioHistory.discardTopStep(last.stepId);
+    if (!discarded) restoreLayoutRegions({ [last.codeId]: last.before });
+  };
+
+  // Template first, canvas second, as handleAddLink: the placeholder is posted
+  // only once the source write has succeeded.
+  const insertBlock = useCallback(
+    (target: BlockDropTarget, block: StudioDraggingBlock) => {
+      if (!blocksAllowed || blockDropDisabled) return;
+      const before = getLayoutRegionSnapshot(target.codeId);
+      const parsley = buildBlockParsley(block.modelName, block.variantZUID);
+      const stepId = historyRef.current?.beginStep("block") ?? null;
+      const inserted = handleLayoutInsertBlock(
+        target.codeId,
+        target.layoutId,
+        target.position,
+        parsley
+      );
+      if (inserted) {
+        const placeholderId = uuidv4();
+        lastBlockInsertRef.current = {
+          placeholderId,
+          stepId,
+          codeId: target.codeId,
+          before,
+        };
+        const inserts = blockInsertsRef.current.get(target.codeId) || [];
+        inserts.push({
+          parsley,
+          countBefore: countOccurrences(before.source || "", parsley),
+        });
+        blockInsertsRef.current.set(target.codeId, inserts);
+        postCommandToBridge({
+          action: "insertBlockPlaceholder",
+          codeId: target.codeId,
+          layoutId: target.layoutId,
+          position: target.position,
+          placeholderId,
+          blockName: block.modelLabel,
+          variantName: block.variantLabel,
+        });
+      }
+      historyRef.current?.endStep();
+      if (inserted) setShowBlockSaveSnackbar(true);
+    },
+    [
+      blockDropDisabled,
+      blocksAllowed,
+      getLayoutRegionSnapshot,
+      handleLayoutInsertBlock,
+      postCommandToBridge,
+    ]
+  );
+
+  const insertBlockRef = useRef(insertBlock);
+  insertBlockRef.current = insertBlock;
+
+  const handleCanvasBlockHover = useCallback(
+    (x: number, y: number) => {
+      blockDropSentRef.current += 1;
+      postCommandToBridge({ action: "blockDropTargetAt", x, y });
+    },
+    [postCommandToBridge]
+  );
+  // Only the line goes: a reply still in flight is counted when it lands.
+  const handleCanvasBlockLeave = useCallback(() => {
+    postCommandToBridge({ action: "clearBlockDropTarget" });
+  }, [postCommandToBridge]);
+  const handleCanvasBlockDrop = useCallback(() => {
+    const block = draggingBlock;
+    postCommandToBridge({ action: "clearBlockDropTarget" });
+    setDraggingBlock(null);
+    if (!block) return;
+    // The answer for where the pointer is now may still be on its way. Wait
+    // for it, briefly; a bridge that never answers (it threw) drops nothing.
+    const settle = (answered: boolean) => {
+      clearTimeout(timer);
+      blockDropWaiterRef.current = null;
+      const target = blockDropTargetRef.current;
+      if (answered && target) insertBlockRef.current(target, block);
+    };
+    const timer = setTimeout(() => settle(false), BLOCK_DROP_WAIT_MS);
+    if (blockDropAnsweredRef.current >= blockDropSentRef.current) {
+      settle(true);
+      return;
+    }
+    blockDropWaiterRef.current = () => settle(true);
+  }, [draggingBlock, postCommandToBridge]);
+
+  const canInsertBlockInLayers = useCallback(
+    (nodeId: string) => {
+      if (blockDropDisabled) return false;
+      const target = getBlockInsertTarget(nodeId);
+      return !!target && canInsertBlockAt(target.codeId, target.layoutId);
+    },
+    [blockDropDisabled, canInsertBlockAt, getBlockInsertTarget]
+  );
+  const handleLayersBlockInsert = useCallback(
+    (nodeId: string, position: BlockDropPosition) => {
+      const target = getBlockInsertTarget(nodeId);
+      if (target && draggingBlock) {
+        insertBlock({ ...target, position }, draggingBlock);
+      }
+      setDraggingBlock(null);
+    },
+    [draggingBlock, getBlockInsertTarget, insertBlock]
+  );
+
+  // The snackbar's Save is the save bar's Save All, without the modal.
+  const handleBlockSnackbarSave = () => {
+    setShowBlockSaveSnackbar(false);
+    if (!saveBarCanSave) return;
+    historyRef.current?.closeStep();
+    flushPendingPatches();
+    runMergedSave(saveAllContent, handleSavePendingLayout).then(
+      (result) => {
+        if (!result.failedCount) deselectForPreviewReload();
+      },
+      () => {}
+    );
+  };
 
   const toConnectField = (field: any): ConnectField => ({
     name: field.name,
@@ -2757,6 +3044,9 @@ export const StudioWrapper = () => {
             showAiButton={canUseAi}
             isAiPanelOpen={showAiPanel}
             onToggleAiPanel={handleToggleAiPanel}
+            showBlocksButton={blocksAllowed}
+            isBlocksPanelOpen={showBlocksPanel}
+            onToggleBlocksPanel={handleToggleBlocksPanel}
             onFeedbackClick={() => setShowFeedbackModal(true)}
             showHistoryControls={historyEnabled}
             canUndo={studioHistory.canUndo}
@@ -2789,6 +3079,9 @@ export const StudioWrapper = () => {
                 canDrop={canDropLayersNode}
                 onDrop={handleLayersNodeDrop}
                 disabled={isAiPreviewing}
+                draggingBlock={draggingBlock}
+                canInsertBlock={canInsertBlockInLayers}
+                onInsertBlock={handleLayersBlockInsert}
               />
             </ResizableContainer>
             <Box display="flex" flexDirection="column" flex="1" minWidth={0}>
@@ -2812,6 +3105,16 @@ export const StudioWrapper = () => {
                     : undefined
                 }
                 onLoad={handlePreviewFrameLoad}
+                dropOverlay={
+                  draggingBlock && !blockDropDisabled ? (
+                    <StudioBlockDropOverlay
+                      iframeRef={iframeRef}
+                      onHover={handleCanvasBlockHover}
+                      onLeave={handleCanvasBlockLeave}
+                      onDrop={handleCanvasBlockDrop}
+                    />
+                  ) : null
+                }
                 overlaySlot={
                   usesLayoutGrammar(interactionMode) && showFreestyleAlert ? (
                     <StudioFreestyleAlert
@@ -2823,7 +3126,14 @@ export const StudioWrapper = () => {
                 }
               />
             </Box>
-            {showAiPanel ? (
+            {showBlocksPanel ? (
+              <StudioBlocksPanel
+                drawerWidth={drawerWidth}
+                onClose={() => setIsBlocksPanelOpen(false)}
+                onVariantDragStart={handleBlockDragStart}
+                onVariantDragEnd={handleBlockDragEnd}
+              />
+            ) : showAiPanel ? (
               <StudioAIPanel
                 onClose={() => setIsAiPanelOpen(false)}
                 pageModelZUID={pageModelZUID}
@@ -2967,6 +3277,43 @@ export const StudioWrapper = () => {
               </Box>
             </Box>
           ) : null}
+          <Snackbar
+            data-cy="StudioBlockSaveSnackbar"
+            open={showBlockSaveSnackbar}
+            anchorOrigin={{ vertical: "top", horizontal: "center" }}
+            onClose={(_evt, reason) => {
+              // It waits for a decision; a click elsewhere is not one.
+              if (reason !== "clickaway") setShowBlockSaveSnackbar(false);
+            }}
+            message={t("content.studioBlockAdded")}
+            action={
+              <>
+                <Button
+                  data-cy="StudioBlockSaveButton"
+                  variant="contained"
+                  size="small"
+                  onClick={handleBlockSnackbarSave}
+                  disabled={
+                    !saveBarCanSave ||
+                    saveBarIsSaving ||
+                    isRevertingToBase ||
+                    aiPreview?.status === "loading"
+                  }
+                >
+                  {t("common.save")}
+                </Button>
+                <IconButton
+                  data-cy="StudioBlockSaveSnackbarClose"
+                  size="small"
+                  color="inherit"
+                  aria-label={t("content.studioBlockAddedDismissAriaLabel")}
+                  onClick={() => setShowBlockSaveSnackbar(false)}
+                >
+                  <CloseRounded fontSize="small" />
+                </IconButton>
+              </>
+            }
+          />
           <StudioSaveChangesModal
             open={showSaveChangesModal && showSaveBar}
             changes={saveChanges}

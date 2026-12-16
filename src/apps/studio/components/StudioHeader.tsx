@@ -3,6 +3,7 @@ import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
 import EditRoundedIcon from "@mui/icons-material/EditRounded";
 import RedoRoundedIcon from "@mui/icons-material/RedoRounded";
 import UndoRoundedIcon from "@mui/icons-material/UndoRounded";
+import ViewInArRoundedIcon from "@mui/icons-material/ViewInArRounded";
 import {
   Box,
   Button,
@@ -44,6 +45,9 @@ type StudioHeaderProps = {
   showAiButton: boolean;
   isAiPanelOpen: boolean;
   onToggleAiPanel: () => void;
+  showBlocksButton: boolean;
+  isBlocksPanelOpen: boolean;
+  onToggleBlocksPanel: () => void;
   onFeedbackClick: () => void;
   /** Undo/redo render only when the canvas's bridge supports history. */
   showHistoryControls: boolean;
@@ -97,6 +101,9 @@ export const StudioHeader = ({
   showAiButton,
   isAiPanelOpen,
   onToggleAiPanel,
+  showBlocksButton,
+  isBlocksPanelOpen,
+  onToggleBlocksPanel,
   onFeedbackClick,
   showHistoryControls,
   canUndo,
@@ -247,6 +254,27 @@ export const StudioHeader = ({
         >
           {t("content.feedbackButtonLabel")}
         </Button>
+        {showBlocksButton ? (
+          <Button
+            data-cy="StudioBlocksButton"
+            size="small"
+            aria-pressed={isBlocksPanelOpen}
+            startIcon={<ViewInArRoundedIcon fontSize="small" />}
+            onClick={onToggleBlocksPanel}
+            sx={{
+              fontWeight: 500,
+              color: isBlocksPanelOpen ? "primary.main" : "text.secondary",
+              ...(isBlocksPanelOpen && {
+                bgcolor: (theme) => alpha(theme.palette.primary.main, 0.08),
+                "&:hover": {
+                  bgcolor: (theme) => alpha(theme.palette.primary.main, 0.08),
+                },
+              }),
+            }}
+          >
+            {t("content.studioBlocksButton")}
+          </Button>
+        ) : null}
         <Box minWidth={96}>
           <LanguageSelector
             modelZUIDOverride={pageModelZUID}

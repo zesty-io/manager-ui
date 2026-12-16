@@ -91,6 +91,9 @@ type Args = {
   selectedLayout: LayoutSelection | null;
   inspectorSelection: InspectorSelection | null;
   dndDisabled: boolean;
+  // A region that may not be reordered for now: it holds an unsaved block
+  // insert, which a reorder would move in source but not on the canvas.
+  isReorderLocked?: (codeId: string) => boolean;
 };
 
 // Content rows the tree treats as "the element's text": a static text run, or a
@@ -297,6 +300,7 @@ export const useStudioLayersTree = ({
   selectedLayout,
   inspectorSelection,
   dndDisabled,
+  isReorderLocked,
 }: Args) => {
   const { t } = useTranslation();
   const [tree, setTree] = useState<LayersTreeNode[] | null>(null);
@@ -331,6 +335,25 @@ export const useStudioLayersTree = ({
     index(tree || [], null);
     return { nodeById: byId, parentById: parents };
   }, [tree]);
+
+  // The regions nested inside each region, as the bridge sees them: a
+  // region whose inner region is locked is locked too.
+  const innerCodeIds = useMemo(() => {
+    const within = new Map<string, Set<string>>();
+    nodeById.forEach((node) => {
+      if (!node.codeId) return;
+      let parent = parentById.get(node.id) || null;
+      while (parent) {
+        if (parent.codeId && parent.codeId !== node.codeId) {
+          const inner = within.get(parent.codeId) || new Set<string>();
+          inner.add(node.codeId);
+          within.set(parent.codeId, inner);
+        }
+        parent = parentById.get(parent.id) || null;
+      }
+    });
+    return within;
+  }, [nodeById, parentById]);
 
   // Whether a row is expanded before the user ever touches it: only the
   // tree's root rows (no parent) are open, showing one level; everything
@@ -825,6 +848,11 @@ export const useStudioLayersTree = ({
       // before/after a region root would move the element outside its code
       // region, so require a codeId on the target either way.
       if (!target.codeId) return false;
+      const isLocked = (codeId: string) =>
+        !!isReorderLocked &&
+        (isReorderLocked(codeId) ||
+          Array.from(innerCodeIds.get(codeId) || []).some(isReorderLocked));
+      if (isLocked(source.codeId) || isLocked(target.codeId)) return false;
 
       // A node can't be dropped into its own subtree.
       let parent = parentById.get(targetId) || null;
@@ -843,7 +871,46 @@ export const useStudioLayersTree = ({
 
       return true;
     },
-    [dndDisabled, interactionMode, nodeById, parentById]
+    [
+      dndDisabled,
+      innerCodeIds,
+      interactionMode,
+      isReorderLocked,
+      nodeById,
+      parentById,
+    ]
+  );
+
+  // How many element rows carry each layout id, across every region, as the
+  // bridge counts it. An element repeated by a loop renders once per pass
+  // under one id, and a block written beside it would be written inside the
+  // loop.
+  const layoutIdCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    const count = (nodes: LayersTreeNode[]) =>
+      nodes.forEach((node) => {
+        if (node.kind === "element" && node.layoutId) {
+          counts.set(node.layoutId, (counts.get(node.layoutId) || 0) + 1);
+        }
+        count(node.children);
+      });
+    count(tree || []);
+    return counts;
+  }, [tree]);
+
+  // The element a dragged block would be placed beside, or null when the row
+  // cannot anchor one. Whether its source allows the write is the caller's
+  // check.
+  const getBlockInsertTarget = useCallback(
+    (targetId: string): { codeId: string; layoutId: string } | null => {
+      if (dndDisabled || !usesLayoutGrammar(interactionMode)) return null;
+      const target = nodeById.get(targetId);
+      if (!target || target.kind !== "element") return null;
+      if (!target.codeId || !target.layoutId) return null;
+      if (layoutIdCounts.get(target.layoutId) !== 1) return null;
+      return { codeId: target.codeId, layoutId: target.layoutId };
+    },
+    [dndDisabled, interactionMode, layoutIdCounts, nodeById]
   );
 
   const handleNodeDrop = useCallback(
@@ -882,5 +949,6 @@ export const useStudioLayersTree = ({
     openInspectorForLayoutElement,
     canDrop,
     handleNodeDrop,
+    getBlockInsertTarget,
   };
 };
