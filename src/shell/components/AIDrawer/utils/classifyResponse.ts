@@ -39,7 +39,7 @@ const FENCE_ALIASES: Record<string, string> = {
 };
 
 // Real element nodes only, so prose and text like `a < b` stay text.
-const hasElements = (value: string) => {
+const hasHTMLElements = (value: string) => {
   const doc = new DOMParser().parseFromString(value, "text/html");
   return !!(doc.body.querySelector("*") || doc.head.querySelector("*"));
 };
@@ -73,6 +73,7 @@ const splitFences = (value: string, untaggedLanguage: string): Segment[] => {
   for (const match of value.matchAll(FENCE)) {
     const start = match.index ?? 0;
     const tag = match[1].trim().toLowerCase();
+
     addText(value.slice(end, start));
     segments.push({
       type: "code",
@@ -99,6 +100,7 @@ export const classifyResponse = (
   // 1. Fenced blocks are explicit, so they win over the HTML check:
   //    fenced HTML is code to copy, not a preview.
   const segments = splitFences(value, fileLanguage ?? PLAINTEXT);
+
   if (segments.some((segment) => segment.type === "code")) {
     const [first] = segments;
     return segments.length === 1 && first.type === "code"
@@ -107,12 +109,13 @@ export const classifyResponse = (
   }
 
   // 2. HTML and Markdown preview wherever they appear.
-  if (hasElements(value)) return { kind: "html" };
+  if (hasHTMLElements(value)) return { kind: "html" };
 
   // A language from the open file means the reply is code, not Markdown
   // (a JS comment or a CSS `#` line can look like Markdown). A .md file can
   // still preview as Markdown.
   const isCodeFile = !!fileLanguage && fileLanguage !== "markdown";
+
   if (!isCodeFile && isMarkdown(value)) return { kind: "markdown" };
 
   // 3. Whatever is left: code for the code-editor ref, otherwise prose.
