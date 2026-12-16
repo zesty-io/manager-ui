@@ -103,6 +103,7 @@ export const classifyResponse = (
 
   if (segments.some((segment) => segment.type === "code")) {
     const [first] = segments;
+
     return segments.length === 1 && first.type === "code"
       ? { kind: "code", language: first.language, code: first.code }
       : { kind: "mixed", segments };
