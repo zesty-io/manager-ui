@@ -20,7 +20,7 @@ describe("Content CSV Import", () => {
     let posts = 0;
     const created = new Set();
     // Stubbed so the run creates no real items on the shared instance. A
-    // repeat of a row is rejected, as the API rejects a path part in use.
+    // repeated row gets a 400, as the API rejects a duplicate.
     cy.intercept("POST", "**/content/models/*/items", (req) => {
       posts += 1;
       const title = req.body?.data?.title;
