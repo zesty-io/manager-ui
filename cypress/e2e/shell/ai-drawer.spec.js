@@ -578,6 +578,83 @@ describe("AI drawer", () => {
       });
     });
 
+    describe("formatted code", () => {
+      const codeReply = (value) =>
+        JSON.stringify([
+          { type: "SET_VALUE", payload: { refKey: "code-editor", value } },
+        ]);
+
+      const stubClipboard = () =>
+        cy.window().then((win) => {
+          cy.stub(win.navigator.clipboard, "writeText")
+            .as("writeText")
+            .resolves();
+        });
+
+      it("shows a fenced supported language in Monaco and copies the code without the fence", () => {
+        const css = "body{color:red}";
+        openDrawerWithReply(codeReply("```css\n" + css + "\n```"));
+
+        cy.getBySelector("AIDrawerFormattedCode")
+          .find(".monaco-editor")
+          .should("exist");
+        cy.getBySelector("AIDrawerFormattedCode").should(
+          "contain.text",
+          "color"
+        );
+        cy.getBySelector("AIDrawerFormattedHtml").should("not.exist");
+        cy.getBySelector("AIDrawerSystemOutput").should("not.exist");
+
+        stubClipboard();
+        cy.getBySelector("AIDrawerCopyButton").click();
+        // Copy is never prettified.
+        cy.get("@writeText").should("have.been.calledWith", css);
+      });
+
+      it("extracts a fenced block from a reply with prose and no refKey", () => {
+        const js = "function fizz() {\n  return 1;\n}";
+        openDrawerWithReply(
+          JSON.stringify([
+            {
+              type: "SYSTEM_OUTPUT",
+              payload: {
+                value: "Here is a function:\n\n```javascript\n" + js + "\n```",
+              },
+            },
+          ])
+        );
+
+        cy.getBySelector("AIDrawerSystemOutput")
+          .should("contain.text", "Here is a function:")
+          .and("not.contain.text", "```");
+        cy.getBySelector("AIDrawerFormattedCode")
+          .find(".monaco-editor")
+          .should("exist");
+
+        stubClipboard();
+        cy.getBySelector("AIDrawerCopyButton").click();
+        cy.get("@writeText").should("have.been.calledWith", js);
+      });
+
+      it("falls back to plaintext for an unsupported language", () => {
+        const php = "<?php echo 1;";
+        openDrawerWithReply(codeReply("```php\n" + php + "\n```"));
+
+        cy.getBySelector("AIDrawerFormattedCode")
+          .find(".monaco-editor")
+          .should("exist");
+        stubClipboard();
+        cy.getBySelector("AIDrawerCopyButton").click();
+        cy.get("@writeText").should("have.been.calledWith", php);
+      });
+
+      it("shows an unfenced code-editor reply as plaintext code", () => {
+        openDrawerWithReply(codeReply("Here you go."));
+
+        cy.getBySelector("AIDrawerFormattedCode").should("exist");
+      });
+    });
+
     it("has no auto-apply toggle in the settings", () => {
       openDrawerWithReply("Here is a friendlier headline.", () => {
         cy.getBySelector("AIDrawerSettings").click();

@@ -14,7 +14,12 @@ const decodeResponse = (rawResponse: string): unknown => {
   let parsed: unknown = rawResponse;
 
   for (let i = 0; i < 3 && typeof parsed === "string"; i++) {
-    const cleaned = parsed.replace(/```json|```/g, "").trim();
+    // Only a wrapping fence; fences inside a value are code to keep.
+    const cleaned = parsed
+      .trim()
+      .replace(/^```(?:json)?[ \t]*\n?/, "")
+      .replace(/\n?```$/, "")
+      .trim();
     try {
       parsed = JSON.parse(cleaned);
     } catch {
