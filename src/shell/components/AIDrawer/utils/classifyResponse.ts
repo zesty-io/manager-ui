@@ -38,10 +38,13 @@ const FENCE_ALIASES: Record<string, string> = {
   rss: "xml",
 };
 
-// Real element nodes only, so prose and text like `a < b` stay text.
+// Known HTML elements only, so prose and placeholders like `<api_key>` stay text.
 const hasHTMLElements = (value: string) => {
   const doc = new DOMParser().parseFromString(value, "text/html");
-  return !!(doc.body.querySelector("*") || doc.head.querySelector("*"));
+  return [
+    ...doc.body.querySelectorAll("*"),
+    ...doc.head.querySelectorAll("*"),
+  ].some((element) => !(element instanceof HTMLUnknownElement));
 };
 
 // Block syntax HTML never uses: ATX headings, list items, blockquotes.

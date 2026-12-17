@@ -5,7 +5,7 @@ import { CopyButton } from "./CopyButton";
 import { getRefRegistry } from "../../../../engine/refRegistry";
 import { classifyResponse } from "../utils/classifyResponse";
 import { FormattedCode } from "./FormattedCode";
-import { markdownToHtml } from "../utils/markdown";
+import { escapeUnknownTags, markdownToHtml } from "../utils/markdown";
 import {
   FormattedHtml,
   hasVisibleContent,
@@ -41,7 +41,9 @@ export const FormattedResponse = ({
     const { kind } = classification;
     if (kind !== "html" && kind !== "markdown") return null;
 
-    const converted = kind === "markdown" ? markdownToHtml(value) : value;
+    const converted = escapeUnknownTags(
+      kind === "markdown" ? markdownToHtml(value) : value
+    );
 
     return hasVisibleContent(sanitizeHtml(converted)) ? converted : null;
   }, [classification, value]);

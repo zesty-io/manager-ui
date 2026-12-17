@@ -20,3 +20,20 @@ export const isMarkdown = (value: string) => {
   );
   return !!doc.body.querySelector(STRUCTURAL);
 };
+
+// Shows unknown tags like `<api_key>` as literal text, since the sanitizer would drop them.
+// The parser nests what follows an unclosed tag inside it, so children are kept in place.
+export const escapeUnknownTags = (html: string) => {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+
+  doc.body.querySelectorAll("*").forEach((element) => {
+    if (!(element instanceof HTMLUnknownElement)) return;
+
+    element.replaceWith(
+      doc.createTextNode(`<${element.localName}>`),
+      ...element.childNodes
+    );
+  });
+
+  return doc.body.innerHTML;
+};
