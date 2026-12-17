@@ -44,6 +44,13 @@ const hasHTMLElements = (value: string) => {
   return !!(doc.body.querySelector("*") || doc.head.querySelector("*"));
 };
 
+// Block syntax HTML never uses: ATX headings, list items, blockquotes.
+const MARKDOWN_BLOCK = /^(#{1,6}[ \t]|[ \t]*([-*+]|\d+\.)[ \t]+\S|>[ \t]?\S)/m;
+
+// Prose-led text with Markdown block syntax; tags inside it are inline HTML.
+const isMarkdownWithTags = (value: string) =>
+  !value.trimStart().startsWith("<") && MARKDOWN_BLOCK.test(value);
+
 const PLAINTEXT = "plaintext";
 const CODE_EDITOR_REF_KEY = "code-editor";
 const FENCE = /^```([^\n`]*)\n([\s\S]*?)\n?^```[ \t]*$/gm;
@@ -110,7 +117,11 @@ export const classifyResponse = (
   }
 
   // 2. HTML and Markdown preview wherever they appear.
-  if (hasHTMLElements(value)) return { kind: "html" };
+  if (hasHTMLElements(value)) {
+    return isMarkdownWithTags(value) && isMarkdown(value)
+      ? { kind: "markdown" }
+      : { kind: "html" };
+  }
 
   // A language from the open file means the reply is code, not Markdown
   // (a JS comment or a CSS `#` line can look like Markdown). A .md file can

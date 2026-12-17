@@ -1,6 +1,7 @@
 import { Box } from "@mui/material";
 import { useState } from "react";
 import MonacoEditor from "react-monaco-editor/lib/editor";
+import type { editor } from "monaco-editor";
 
 type FormattedCodeProps = {
   code: string;
@@ -13,7 +14,7 @@ const PRETTIFY_LANGUAGES = ["html", "css", "less", "scss", "json"];
 export const FormattedCode = ({ code, language }: FormattedCodeProps) => {
   const [height, setHeight] = useState(60);
 
-  const handleMount = async (editor: any) => {
+  const handleMount = async (editor: editor.IStandaloneCodeEditor) => {
     const updateHeight = () =>
       setHeight(Math.min(editor.getContentHeight(), MAX_HEIGHT));
     editor.onDidContentSizeChange(updateHeight);
