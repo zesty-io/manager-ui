@@ -1,8 +1,8 @@
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { useGenerateAltTextMutation } from "../../services/mcp";
-import { useUpdateFileAltTextMutation } from "../../services/mediaManager";
-import type { ChatResponse } from "./ChatThread";
+import { useGenerateAltTextMutation } from "../../../services/mcp";
+import { useUpdateFileAltTextMutation } from "../../../services/mediaManager";
+import type { ChatResponse } from "../components/ChatThread";
 
 // The alt-text endpoint rejects a longer `context`.
 const MAX_CONTEXT_LENGTH = 500;

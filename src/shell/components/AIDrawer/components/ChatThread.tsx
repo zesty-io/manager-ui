@@ -31,12 +31,13 @@ import {
 import SettingsRoundedIcon from "@mui/icons-material/SettingsRounded";
 import InfoRoundedIcon from "@mui/icons-material/InfoRounded";
 import LanguageRoundedIcon from "@mui/icons-material/LanguageRounded";
-import { enqueueAction } from "../../../engine/queue";
-import { useGetLangsMappingQuery } from "../../services/instance";
+import { enqueueAction } from "../../../../engine/queue";
+import { useGetLangsMappingQuery } from "../../../services/instance";
 import { AnimatedText } from "./AnimatedText";
+import { FormattedResponse } from "./FormattedResponse";
 import { GeneratedValue } from "./GeneratedValue";
 import { PromptComposer, PromptComposerHandle } from "./PromptComposer";
-import { MAX_ATTACHMENTS, PromptImage } from "./attachments";
+import { MAX_ATTACHMENTS, PromptImage } from "../utils/attachments";
 import {
   AttachImagesButton,
   PromptAttachmentList,
@@ -404,8 +405,8 @@ export const ChatThread = ({
                         data-cy="AIDrawerMessage"
                         key={`${promptZUID}-${responseIndex}`}
                       >
-                        <AnimatedText
-                          text={response.payload.value}
+                        <FormattedResponse
+                          value={response.payload.value}
                           animate={shouldAnimate}
                           onGrow={() => scrollToEnd(scrollContainerRef.current)}
                         />

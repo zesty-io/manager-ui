@@ -1,9 +1,9 @@
 import { useCallback } from "react";
 import { useDispatch } from "react-redux";
 import { useTranslation } from "react-i18next";
-import { notify } from "../../store/notifications";
-import { enqueueAction } from "../../../engine/queue";
-import { getRefRegistry } from "../../../engine/refRegistry";
+import { notify } from "../../../store/notifications";
+import { enqueueAction } from "../../../../engine/queue";
+import { getRefRegistry } from "../../../../engine/refRegistry";
 
 // Applies a SET_VALUE only when its ref has a handle on this page. Otherwise
 // the action queue logs the failure and moves on, so the caller would record

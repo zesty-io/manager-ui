@@ -410,13 +410,249 @@ describe("AI drawer", () => {
     it("shows a suggestion with no Apply button, and never applies it", () => {
       openDrawerWithReply(CODE_EDITOR_REPLY);
 
-      cy.getBySelector("AIDrawerSystemOutput").should(
-        "contain.text",
-        "<h1>Hi</h1>"
-      );
+      cy.getBySelector("AIDrawerFormattedHtml").should("exist");
       cy.getBySelector("AIDrawerSetValue").should("not.exist");
       cy.getBySelector("toast").should("not.exist");
       cy.get("@approve.all").should("have.length", 0);
+    });
+
+    describe("formatted HTML", () => {
+      const HTML = "<h1>Formatted title</h1><p>Body</p>";
+
+      it("renders HTML as elements with a Copy button that copies the raw HTML", () => {
+        openDrawerWithReply(
+          JSON.stringify([
+            { type: "SET_VALUE", payload: { refKey: "wysiwyg", value: HTML } },
+          ])
+        );
+
+        cy.getBySelector("AIDrawerFormattedHtml")
+          .find("h1")
+          .should("have.text", "Formatted title");
+        cy.getBySelector("AIDrawerFormattedHtml").should(
+          "not.contain.text",
+          "<h1>"
+        );
+        cy.getBySelector("AIDrawerSystemOutput").should("not.exist");
+
+        cy.window().then((win) => {
+          cy.stub(win.navigator.clipboard, "writeText")
+            .as("writeText")
+            .resolves();
+        });
+        cy.getBySelector("AIDrawerCopyButton").click();
+        cy.get("@writeText").should("have.been.calledWith", HTML);
+        cy.getBySelector("AIDrawerCopyButton").should("contain.text", "Copied");
+      });
+
+      it("strips script and style content", () => {
+        openDrawerWithReply(
+          JSON.stringify([
+            {
+              type: "SET_VALUE",
+              payload: {
+                refKey: "wysiwyg",
+                value:
+                  "<style>p{color:red}</style><script>window.__xss=1</script><p>Safe</p>",
+              },
+            },
+          ])
+        );
+
+        cy.getBySelector("AIDrawerFormattedHtml")
+          .should("contain.text", "Safe")
+          .and("not.contain.text", "color:red")
+          .and("not.contain.text", "__xss");
+        cy.window().its("__xss").should("not.exist");
+      });
+
+      it("keeps prose and `a < b` as plain text with no Copy button", () => {
+        openDrawerWithReply(
+          JSON.stringify([
+            {
+              type: "SET_VALUE",
+              payload: { refKey: "x", value: "if a < b then c" },
+            },
+          ])
+        );
+
+        cy.getBySelector("AIDrawerSystemOutput").should(
+          "contain.text",
+          "if a < b then c"
+        );
+        cy.getBySelector("AIDrawerFormattedHtml").should("not.exist");
+        cy.getBySelector("AIDrawerCopyButton").should("not.exist");
+      });
+
+      it("renders a HTML message reply formatted", () => {
+        openDrawerWithReply(HTML);
+
+        cy.getBySelector("AIDrawerMessage")
+          .find("[data-cy=AIDrawerFormattedHtml] h1")
+          .should("exist");
+      });
+    });
+
+    describe("formatted Markdown", () => {
+      const MARKDOWN =
+        "# Markdown title\n\n- first\n- second\n\nSee [Zesty](https://zesty.io) and `inline`.";
+
+      it("renders Markdown formatted with a Copy button that copies the raw Markdown", () => {
+        openDrawerWithReply(
+          JSON.stringify([
+            {
+              type: "SET_VALUE",
+              payload: { refKey: "markdown", value: MARKDOWN },
+            },
+          ])
+        );
+
+        cy.getBySelector("AIDrawerFormattedHtml").within(() => {
+          cy.get("h1").should("have.text", "Markdown title");
+          cy.get("li").should("have.length", 2);
+          cy.get("a").should("have.attr", "href", "https://zesty.io");
+          cy.get("code").should("have.text", "inline");
+        });
+        cy.getBySelector("AIDrawerFormattedHtml").should(
+          "not.contain.text",
+          "# Markdown"
+        );
+        cy.getBySelector("AIDrawerSystemOutput").should("not.exist");
+
+        cy.window().then((win) => {
+          cy.stub(win.navigator.clipboard, "writeText")
+            .as("writeText")
+            .resolves();
+        });
+        cy.getBySelector("AIDrawerCopyButton").click();
+        cy.get("@writeText").should("have.been.calledWith", MARKDOWN);
+      });
+
+      it("keeps prose and snake_case names as plain text", () => {
+        openDrawerWithReply(
+          JSON.stringify([
+            {
+              type: "SET_VALUE",
+              payload: {
+                refKey: "x",
+                value: "Update the page_title_field now",
+              },
+            },
+          ])
+        );
+
+        cy.getBySelector("AIDrawerSystemOutput").should(
+          "contain.text",
+          "Update the page_title_field now"
+        );
+        cy.getBySelector("AIDrawerFormattedHtml").should("not.exist");
+        cy.getBySelector("AIDrawerCopyButton").should("not.exist");
+      });
+
+      it("sanitizes HTML embedded in Markdown", () => {
+        openDrawerWithReply(
+          JSON.stringify([
+            {
+              type: "SET_VALUE",
+              payload: {
+                refKey: "markdown",
+                value: "# Safe\n\n<script>window.__mdxss=1</script>",
+              },
+            },
+          ])
+        );
+
+        cy.getBySelector("AIDrawerFormattedHtml").should(
+          "contain.text",
+          "Safe"
+        );
+        cy.window().its("__mdxss").should("not.exist");
+      });
+
+      it("renders a Markdown message reply formatted", () => {
+        openDrawerWithReply(MARKDOWN);
+
+        cy.getBySelector("AIDrawerMessage")
+          .find("[data-cy=AIDrawerFormattedHtml] h1")
+          .should("exist");
+      });
+    });
+
+    describe("formatted code", () => {
+      const codeReply = (value) =>
+        JSON.stringify([
+          { type: "SET_VALUE", payload: { refKey: "code-editor", value } },
+        ]);
+
+      const stubClipboard = () =>
+        cy.window().then((win) => {
+          cy.stub(win.navigator.clipboard, "writeText")
+            .as("writeText")
+            .resolves();
+        });
+
+      it("shows a fenced supported language in Monaco and copies the code without the fence", () => {
+        const css = "body{color:red}";
+        openDrawerWithReply(codeReply("```css\n" + css + "\n```"));
+
+        cy.getBySelector("AIDrawerFormattedCode")
+          .find(".monaco-editor")
+          .should("exist");
+        cy.getBySelector("AIDrawerFormattedCode").should(
+          "contain.text",
+          "color"
+        );
+        cy.getBySelector("AIDrawerFormattedHtml").should("not.exist");
+        cy.getBySelector("AIDrawerSystemOutput").should("not.exist");
+
+        stubClipboard();
+        cy.getBySelector("AIDrawerCopyButton").click();
+        // Copy is never prettified.
+        cy.get("@writeText").should("have.been.calledWith", css);
+      });
+
+      it("extracts a fenced block from a reply with prose and no refKey", () => {
+        const js = "function fizz() {\n  return 1;\n}";
+        openDrawerWithReply(
+          JSON.stringify([
+            {
+              type: "SYSTEM_OUTPUT",
+              payload: {
+                value: "Here is a function:\n\n```javascript\n" + js + "\n```",
+              },
+            },
+          ])
+        );
+
+        cy.getBySelector("AIDrawerSystemOutput")
+          .should("contain.text", "Here is a function:")
+          .and("not.contain.text", "```");
+        cy.getBySelector("AIDrawerFormattedCode")
+          .find(".monaco-editor")
+          .should("exist");
+
+        stubClipboard();
+        cy.getBySelector("AIDrawerCopyButton").click();
+        cy.get("@writeText").should("have.been.calledWith", js);
+      });
+
+      it("falls back to plaintext for an unsupported language", () => {
+        const php = "<?php echo 1;";
+        openDrawerWithReply(codeReply("```php\n" + php + "\n```"));
+
+        cy.getBySelector("AIDrawerFormattedCode")
+          .find(".monaco-editor")
+          .should("exist");
+        stubClipboard();
+        cy.getBySelector("AIDrawerCopyButton").click();
+        cy.get("@writeText").should("have.been.calledWith", php);
+      });
+
+      it("shows an unfenced code-editor reply as plaintext code", () => {
+        openDrawerWithReply(codeReply("Here you go."));
+
+        cy.getBySelector("AIDrawerFormattedCode").should("exist");
+      });
     });
 
     it("has no auto-apply toggle in the settings", () => {
