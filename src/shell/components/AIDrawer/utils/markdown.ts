@@ -21,17 +21,27 @@ export const isMarkdown = (value: string) => {
   return !!doc.body.querySelector(STRUCTURAL);
 };
 
+// Hyphenated names like `<api-key>` parse as valid custom elements, not HTMLUnknownElement.
+export const isUnknownElement = (element: Element) =>
+  element instanceof HTMLUnknownElement || element.localName.includes("-");
+
 // Shows unknown tags like `<api_key>` as literal text, since the sanitizer would drop them.
 // The parser nests what follows an unclosed tag inside it, so children are kept in place.
 export const escapeUnknownTags = (html: string) => {
   const doc = new DOMParser().parseFromString(html, "text/html");
 
   doc.body.querySelectorAll("*").forEach((element) => {
-    if (!(element instanceof HTMLUnknownElement)) return;
+    if (!isUnknownElement(element)) return;
+
+    const { localName } = element;
+    const closing = `</${localName}>`;
+    // Only re-emit the closing tag when the source had one (not for `<api_key>`).
+    const wasClosed = html.toLowerCase().includes(closing);
 
     element.replaceWith(
-      doc.createTextNode(`<${element.localName}>`),
-      ...element.childNodes
+      doc.createTextNode(`<${localName}>`),
+      ...element.childNodes,
+      ...(wasClosed ? [doc.createTextNode(closing)] : [])
     );
   });
 

@@ -1,5 +1,5 @@
 import { resolveMonacoLang } from "../../../../apps/code-editor/src/store/files";
-import { isMarkdown } from "./markdown";
+import { isMarkdown, isUnknownElement } from "./markdown";
 
 export type Classification =
   | { kind: "html" | "markdown" | "text" }
@@ -44,7 +44,7 @@ const hasHTMLElements = (value: string) => {
   return [
     ...doc.body.querySelectorAll("*"),
     ...doc.head.querySelectorAll("*"),
-  ].some((element) => !(element instanceof HTMLUnknownElement));
+  ].some((element) => !isUnknownElement(element));
 };
 
 // Block syntax HTML never uses: ATX headings, list items, blockquotes.
