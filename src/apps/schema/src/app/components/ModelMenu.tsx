@@ -95,19 +95,19 @@ export const ModelMenu: FC<Props> = ({ anchorEl, onClose, modelZUID }) => {
         </MenuItem>
       </Menu>
 
-      {showDialogue === "rename" && (
+      {showDialogue === "rename" && model && (
         <RenameModelDialogue
           model={model}
           onClose={() => setShowDialogue(null)}
         />
       )}
-      {showDialogue === "duplicate" && (
+      {showDialogue === "duplicate" && model && (
         <DuplicateModelDialogue
           model={model}
           onClose={() => setShowDialogue(null)}
         />
       )}
-      {showDialogue === "delete" && (
+      {showDialogue === "delete" && model && (
         <DeleteModelDialogue
           model={model}
           onClose={() => setShowDialogue(null)}
