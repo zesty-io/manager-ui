@@ -30,13 +30,17 @@ export const isUnknownElement = (element: Element) =>
 export const escapeUnknownTags = (html: string) => {
   const doc = new DOMParser().parseFromString(html, "text/html");
 
+  const lowered = html.toLowerCase();
+  const seen: Record<string, number> = {};
+
   doc.body.querySelectorAll("*").forEach((element) => {
     if (!isUnknownElement(element)) return;
 
     const { localName } = element;
     const closing = `</${localName}>`;
-    // Only re-emit the closing tag when the source had one (not for `<api_key>`).
-    const wasClosed = html.toLowerCase().includes(closing);
+    // Per tag name, only the first N occurrences (N = closing tags in source) were closed.
+    const index = (seen[localName] = (seen[localName] ?? -1) + 1);
+    const wasClosed = index < lowered.split(closing).length - 1;
 
     element.replaceWith(
       doc.createTextNode(`<${localName}>`),
