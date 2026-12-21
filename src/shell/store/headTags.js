@@ -11,8 +11,8 @@ export function headTags(state = [], action) {
       return { ...state, [action.tag.ZUID]: action.tag };
 
     case "REPLACE_HEADTAG":
-      delete state[action.oldZUID];
-      return { ...state, [action.tag.ZUID]: action.tag };
+      const { [action.oldZUID]: _replaced, ...rest } = state;
+      return { ...rest, [action.tag.ZUID]: action.tag };
 
     case "DELETE_HEADTAG":
       let removedTag = { ...state };
@@ -184,7 +184,8 @@ export const createHeadTag = (tag) => {
         if (!res.data.error) {
           res.data.attributes = transformAttributes(res.data?.attributes);
           dispatch({
-            type: "ADD_HEADTAG",
+            type: "REPLACE_HEADTAG",
+            oldZUID: tag.ZUID,
             tag: res.data,
           });
         }
