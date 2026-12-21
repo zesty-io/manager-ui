@@ -36,6 +36,10 @@ export const HeadTag = (props) => {
   const { t } = useTranslation();
   const [saving, setSaving] = useState(false);
 
+  const hasValues = props.tag.attributes.some(
+    (attr) => attr.key !== "custom" && attr.key.trim() && attr.value.trim()
+  );
+
   const onCreate = () => {
     setSaving(true);
 
@@ -286,7 +290,7 @@ export const HeadTag = (props) => {
           color="success"
           variant="contained"
           id="SaveItemButton"
-          disabled={saving}
+          disabled={saving || (!tag.hasOwnProperty("createdAt") && !hasValues)}
           onClick={tag.hasOwnProperty("createdAt") ? onSave : onCreate}
           startIcon={saving ? <CircularProgress size="20px" /> : <SaveIcon />}
         >

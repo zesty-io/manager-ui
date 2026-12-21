@@ -67,6 +67,7 @@ describe("Head Tags", () => {
     // Saves Head Tag
     cy.getBySelector("newTagCard").last().find("#SaveItemButton").click();
     cy.contains("New head tag created");
+    cy.get("[data-cy=newTagCard]").should("not.exist");
 
     // Deletes Head Tag
     cy.getBySelector("tagCard")
@@ -75,8 +76,50 @@ describe("Head Tags", () => {
       .invoke("show")
       .click();
 
-    // TODO: There is a bug in the application that automatically adds a new
-    // draft head tag after saving first one
-    // cy.get("[data-cy=tagCard]").should("not.exist");
+    cy.get("[data-cy=tagCard]").should("not.exist");
+  });
+
+  it("updates an existing head tag", () => {
+    cy.intercept("GET", "**/v1/web/headtags").as("getHeadtags");
+    cy.intercept("PUT", "**/v1/web/headtags/*").as("updateHeadtag");
+
+    cy.visit(
+      `/content/${Cypress.env("modelZUID")}/${Cypress.env("itemZUID")}/head`
+    );
+
+    cy.wait("@getHeadtags");
+
+    cy.getBySelector("CreateHeadTag").click();
+
+    cy.getBySelector("newTagCard")
+      .last()
+      .contains("Value")
+      .parent()
+      .find("input")
+      .clear()
+      .type("original content");
+
+    cy.getBySelector("newTagCard").last().find("#SaveItemButton").click();
+    cy.contains("New head tag created");
+    cy.getBySelector("newTagCard").should("not.exist");
+
+    cy.getBySelector("tagCard")
+      .last()
+      .contains("Value")
+      .parent()
+      .find("input")
+      .clear()
+      .type("updated content");
+
+    cy.getBySelector("tagCard").last().find("#SaveItemButton").click();
+
+    cy.wait("@updateHeadtag").then(({ request, response }) => {
+      expect(response.statusCode).to.eq(200);
+      expect(request.body.attributes).to.include({
+        content: "updated content",
+      });
+    });
+    cy.contains("Successfully updated head tag");
+    cy.getBySelector("tagCard").should("have.length", 1);
   });
 });
