@@ -2908,14 +2908,29 @@ export const StudioWrapper = () => {
       }
       return;
     }
-    lastBlockInsertRef.current = null;
-    setBlockPending(false);
     // The canvas never showed the insert, so it is discarded rather than
     // undone: nothing to restore there, and nothing left to redo. Without
-    // that step (no history, or something newer on top), put the region back.
+    // that step (no history, or something newer on top), take the insert
+    // out the way Cancel does, so an edit made since the drop survives.
     const discarded =
       last.stepId !== null && studioHistory.discardTopStep(last.stepId);
-    if (!discarded) restoreLayoutRegions({ [last.codeId]: last.before });
+    if (!discarded) {
+      const cancel = getBlockCancelSource();
+      if (!cancel) {
+        // Not safely removable: it stays staged and waits for Save or
+        // Cancel, like a block a reloaded canvas would not place again.
+        setIsBlockHidden(true);
+        postCommandToBridge({ action: "setPreviewLock", locked: true });
+        return;
+      }
+      if (cancel.restoreBefore) {
+        restoreLayoutRegions({ [last.codeId]: last.before });
+      } else if (cancel.source !== null) {
+        stageLayoutSourceUpdate(last.codeId, cancel.source);
+      }
+    }
+    lastBlockInsertRef.current = null;
+    setBlockPending(false);
   };
 
   // Whether the last dropped block is still in its region's staged source.
