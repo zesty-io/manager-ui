@@ -1,0 +1,120 @@
+# Runs the shared coding agent from zesty-io/ai-agents (see its README). Needs the org's reader App
+# (AI_AGENTS_APP_CLIENT_ID / AI_AGENTS_APP_PRIVATE_KEY), the coding App and API key below, the ai-code label, and a v1 tag there.
+name: "AI: Coding Agent"
+
+on:
+  issues:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+
+# Three jobs so the coding App's write token never shares a machine with the agent or the repo's
+# own code: check decides, run is the agent (read-only), publish pushes and posts what run produced.
+jobs:
+  check:
+    # Cheap filters first; check confirms the rest (write access, the agent's own PR, rounds).
+    if: >-
+      (github.event_name == 'issues' && github.event.label.name == 'ai-code') ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+       startsWith(github.event.comment.body, '@zesty-agent address'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      ok: ${{ steps.coding.outputs.ok }}
+      context: ${{ steps.coding.outputs.context }}
+    steps:
+      - id: shared-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.AI_AGENTS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AI_AGENTS_APP_PRIVATE_KEY }}
+          owner: zesty-io
+          repositories: ai-agents
+          permission-contents: read
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: zesty-io/ai-agents
+          ref: v1
+          token: ${{ steps.shared-token.outputs.token }}
+          path: .ai-agents
+          persist-credentials: false
+      - id: coding
+        uses: ./.ai-agents/actions/coding-agent
+        with:
+          stage: check
+          app_client_id: ${{ vars.AI_CODING_APP_CLIENT_ID }}
+          app_private_key: ${{ secrets.AI_CODING_APP_PRIVATE_KEY }}
+          base_branch: dev
+
+  run:
+    needs: check
+    if: needs.check.outputs.ok == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    concurrency:
+      group: ai-coding-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.19.0"
+      - id: shared-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.AI_AGENTS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AI_AGENTS_APP_PRIVATE_KEY }}
+          owner: zesty-io
+          repositories: ai-agents
+          permission-contents: read
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: zesty-io/ai-agents
+          ref: v1
+          token: ${{ steps.shared-token.outputs.token }}
+          path: .ai-agents
+          persist-credentials: false
+      - uses: ./.ai-agents/actions/coding-agent
+        with:
+          stage: run
+          context: ${{ needs.check.outputs.context }}
+          api_key: ${{ secrets.AI_API_KEY_CODING }}
+          setup_command: npm ci --legacy-peer-deps
+          allowed_commands: "Bash(npm run lint:*),Bash(npx tsc:*),Bash(npx eslint:*),Bash(node scripts/lint-i18n-locales.js:*),Bash(npm run i18n:extract:*)"
+
+  publish:
+    needs: [check, run]
+    if: always() && needs.check.outputs.ok == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - id: shared-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.AI_AGENTS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AI_AGENTS_APP_PRIVATE_KEY }}
+          owner: zesty-io
+          repositories: ai-agents
+          permission-contents: read
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: zesty-io/ai-agents
+          ref: v1
+          token: ${{ steps.shared-token.outputs.token }}
+          path: .ai-agents
+          persist-credentials: false
+      - uses: ./.ai-agents/actions/coding-agent
+        with:
+          stage: publish
+          context: ${{ needs.check.outputs.context }}
+          agent_result: ${{ needs.run.result }}
+          app_client_id: ${{ vars.AI_CODING_APP_CLIENT_ID }}
+          app_private_key: ${{ secrets.AI_CODING_APP_PRIVATE_KEY }}

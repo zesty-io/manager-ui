@@ -1,0 +1,45 @@
+# Runs the shared code review from zesty-io/ai-agents (see its README). Needs the org's reader App
+# (AI_AGENTS_APP_CLIENT_ID / AI_AGENTS_APP_PRIVATE_KEY), its API key secret below, and a v1 tag there.
+name: "AI: Code Review"
+
+on:
+  pull_request:
+    branches: [dev] # the repo's working branch; leaves release PRs alone
+    types: [opened, synchronize, reopened, ready_for_review]
+
+jobs:
+  review:
+    # Fork PRs get no secrets, so they can't download this repo or call the API.
+    if: >-
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: ai-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - id: shared-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.AI_AGENTS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AI_AGENTS_APP_PRIVATE_KEY }}
+          owner: zesty-io
+          repositories: ai-agents
+          permission-contents: read
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: zesty-io/ai-agents
+          ref: v1
+          token: ${{ steps.shared-token.outputs.token }}
+          path: .ai-agents
+          persist-credentials: false
+      - uses: ./.ai-agents/actions/code-review
+        with:
+          api_key: ${{ secrets.AI_API_KEY_REVIEW }}
+          allowed_bots: "github-actions,zesty-coding-agent" # Sentry fix PRs and the coding agent's PRs

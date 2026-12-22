@@ -1,9 +1,9 @@
 ---
 name: review-code
-description: 'Run the CI "Claude: Code Review" reviewer locally (bugs, security, performance, CLAUDE.md red flags) on a PR or the current branch. Shows findings in the session and saves them under the gitignored .reviews/ folder. Never posts to GitHub. Invoke as /review-code [PR number].'
+description: "Run the code reviewer locally (bugs, security, performance, CLAUDE.md red flags) on a PR or the current branch. Shows findings in the session and saves them under the gitignored .reviews/ folder. Never posts to GitHub. Invoke as /review-code [PR number]."
 ---
 
-Runs the review prompt in `.claude/skills/review-code/prompt.md`, the same file `.github/workflows/claude-auto-reviewer.yml` uses in CI. Read-only toward GitHub: never post comments or reviews.
+Runs the review prompt in `.claude/skills/review-code/prompt.md`. CI's code review (`ai-code-review.yml`) now runs the shared prompt from `zesty-io/ai-agents` instead, so the two can differ. Read-only toward GitHub: never post comments or reviews.
 
 ## 0. Preflight
 
@@ -41,4 +41,4 @@ Ignore the agent's chat reply: the report file is the result.
 
 ## 3. Show
 
-If `$OUT/review-comment.md` doesn't exist, the run failed: say so and don't show anything as a result. Otherwise run `node ci/scripts/code_review_verdict.js $OUT/review-comment.md --local`, the same script CI uses for the verdict. If it exits non-zero the report is malformed: say so and show the file as is. Otherwise print its `## Code Review — …` line as a heading, then the findings from the file exactly as written. Add nothing of your own: no commentary, summary, assessment, agreement or disagreement with the findings, and no suggested next steps. The only text after the report is one line saying it's saved at `$OUT/review-comment.md`.
+If `$OUT/review-comment.md` doesn't exist, the run failed: say so and don't show anything as a result. Otherwise run `node ci/scripts/code_review_verdict.js $OUT/review-comment.md --local` to compute the verdict. If it exits non-zero the report is malformed: say so and show the file as is. Otherwise print its `## Code Review — …` line as a heading, then the findings from the file exactly as written. Add nothing of your own: no commentary, summary, assessment, agreement or disagreement with the findings, and no suggested next steps. The only text after the report is one line saying it's saved at `$OUT/review-comment.md`.
