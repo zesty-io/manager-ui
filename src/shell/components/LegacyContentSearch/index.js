@@ -222,12 +222,7 @@ export default forwardRef((props, providedRef) => {
   }, [searchRef]);
 
   return (
-    <Box
-      data-cy="ContentSearch"
-      className={props.className}
-      ref={searchRef}
-      sx={{ position: "relative" }}
-    >
+    <Box data-cy="ContentSearch" ref={searchRef} sx={{ position: "relative" }}>
       <TextField
         placeholder={props.placeholder}
         type="search"
