@@ -1,107 +1,107 @@
 {
   "durations": [
     {
-      "spec": "cypress/e2e/blocks/tests/blocks.spec.js",
+      "spec": "cypress/e2e/blocks/blocks.spec.js",
       "duration": 78372
     },
     {
-      "spec": "cypress/e2e/blocks/tests/sidebar.spec.js",
+      "spec": "cypress/e2e/blocks/sidebar.spec.js",
       "duration": 14261
     },
     {
-      "spec": "cypress/e2e/blocks/tests/starter-blocks.spec.js",
+      "spec": "cypress/e2e/blocks/starter-blocks.spec.js",
       "duration": 137119
     },
     {
-      "spec": "cypress/e2e/code/actions.spec.js",
+      "spec": "cypress/e2e/code-editor/actions.spec.js",
       "duration": 20521
     },
     {
-      "spec": "cypress/e2e/code/all-files-page.spec.js",
+      "spec": "cypress/e2e/code-editor/all-files-page.spec.js",
       "duration": 121700
     },
     {
-      "spec": "cypress/e2e/code/editor.spec.js",
+      "spec": "cypress/e2e/code-editor/editor.spec.js",
       "duration": 30958
     },
     {
-      "spec": "cypress/e2e/code/sidebar.spec.js",
+      "spec": "cypress/e2e/code-editor/sidebar.spec.js",
       "duration": 32141
     },
     {
-      "spec": "cypress/e2e/content/actions.spec.js",
+      "spec": "cypress/e2e/content-editor/actions.spec.js",
       "duration": 261723
     },
     {
-      "spec": "cypress/e2e/content/analyticsDashboard.spec.js",
+      "spec": "cypress/e2e/content-editor/analytics-dashboard.spec.js",
       "duration": 33886
     },
     {
-      "spec": "cypress/e2e/content/comments.spec.js",
+      "spec": "cypress/e2e/content-editor/comments.spec.js",
       "duration": 39775
     },
     {
-      "spec": "cypress/e2e/content/content.spec.js",
+      "spec": "cypress/e2e/content-editor/content.spec.js",
       "duration": 289815
     },
     {
-      "spec": "cypress/e2e/content/failures.spec.js",
+      "spec": "cypress/e2e/content-editor/failures.spec.js",
       "duration": 2777
     },
     {
-      "spec": "cypress/e2e/content/favicon.spec.js",
-      "duration": 2752
-    },
-    {
-      "spec": "cypress/e2e/content/headTags.spec.js",
+      "spec": "cypress/e2e/content-editor/head-tags.spec.js",
       "duration": 24903
     },
     {
-      "spec": "cypress/e2e/content/item-list-table.spec.js",
+      "spec": "cypress/e2e/content-editor/item-list-table.spec.js",
       "duration": 64439
     },
     {
-      "spec": "cypress/e2e/content/itemLock.spec.js",
+      "spec": "cypress/e2e/content-editor/item-lock.spec.js",
       "duration": 31396
     },
     {
-      "spec": "cypress/e2e/content/list.spec.js",
+      "spec": "cypress/e2e/content-editor/list.spec.js",
       "duration": 87950
     },
     {
-      "spec": "cypress/e2e/content/meta.spec.js",
+      "spec": "cypress/e2e/content-editor/media-modal.spec.js",
+      "duration": 54919
+    },
+    {
+      "spec": "cypress/e2e/content-editor/meta.spec.js",
       "duration": 142341
     },
     {
-      "spec": "cypress/e2e/content/multi-lang.spec.js",
+      "spec": "cypress/e2e/content-editor/multi-lang.spec.js",
       "duration": 19778
     },
     {
-      "spec": "cypress/e2e/content/navigation.spec.js",
+      "spec": "cypress/e2e/content-editor/navigation.spec.js",
       "duration": 97293
     },
     {
-      "spec": "cypress/e2e/content/redirect-prompt.spec.js",
+      "spec": "cypress/e2e/content-editor/redirect-prompt.spec.js",
       "duration": 81621
     },
     {
-      "spec": "cypress/e2e/content/redirects.spec.js",
+      "spec": "cypress/e2e/content-editor/redirects.spec.js",
       "duration": 56866
     },
     {
-      "spec": "cypress/e2e/content/request-failures.spec.js",
+      "spec": "cypress/e2e/content-editor/request-failures.spec.js",
       "duration": 301531
     },
     {
-      "spec": "cypress/e2e/content/singlePageAnalytics.spec.js",
+      "spec": "cypress/e2e/content-editor/single-page-analytics.spec.js",
       "duration": 36616
     },
     {
-      "spec": "cypress/e2e/content/used-blocks.spec.js",
+      "spec": "cypress/e2e/content-editor/used-blocks.spec.js",
       "duration": 49912
     },
     {
-      "spec": "cypress/e2e/content/workflows.spec.js",
+      "spec": "cypress/e2e/content-editor/workflows.spec.js",
       "duration": 82410
     },
     {
@@ -111,10 +111,6 @@
     {
       "spec": "cypress/e2e/i18n/sub-app-translations.spec.js",
       "duration": 567218
-    },
-    {
-      "spec": "cypress/e2e/media/contentmodal.spec.js",
-      "duration": 54919
     },
     {
       "spec": "cypress/e2e/media/files.spec.js",
@@ -133,15 +129,15 @@
       "duration": 2676
     },
     {
-      "spec": "cypress/e2e/releases/members.spec.js",
+      "spec": "cypress/e2e/release/members.spec.js",
       "duration": 2652
     },
     {
-      "spec": "cypress/e2e/releases/release.spec.js",
+      "spec": "cypress/e2e/release/release.spec.js",
       "duration": 16125
     },
     {
-      "spec": "cypress/e2e/reports/activity-log/activity-log.spec.js",
+      "spec": "cypress/e2e/reports/activity-log.spec.js",
       "duration": 283573
     },
     {
@@ -181,7 +177,7 @@
       "duration": 46871
     },
     {
-      "spec": "cypress/e2e/seo/redirects/redirects.spec.js",
+      "spec": "cypress/e2e/seo/redirects.spec.js",
       "duration": 119952
     },
     {
@@ -189,11 +185,15 @@
       "duration": 15765
     },
     {
+      "spec": "cypress/e2e/settings/favicon.spec.js",
+      "duration": 2752
+    },
+    {
       "spec": "cypress/e2e/settings/fonts.spec.js",
       "duration": 33096
     },
     {
-      "spec": "cypress/e2e/settings/headtags.spec.js",
+      "spec": "cypress/e2e/settings/head-tags.spec.js",
       "duration": 7744
     },
     {
@@ -203,10 +203,6 @@
     {
       "spec": "cypress/e2e/settings/sidebar.spec.js",
       "duration": 14169
-    },
-    {
-      "spec": "cypress/e2e/settings/tabs.spec.js",
-      "duration": 125176
     },
     {
       "spec": "cypress/e2e/settings/workflows.spec.js",
@@ -223,6 +219,10 @@
     {
       "spec": "cypress/e2e/shell/instance-menu.spec.js",
       "duration": 33830
+    },
+    {
+      "spec": "cypress/e2e/shell/tabs.spec.js",
+      "duration": 125176
     },
     {
       "spec": "cypress/e2e/studio/ai-assistant.spec.js",
