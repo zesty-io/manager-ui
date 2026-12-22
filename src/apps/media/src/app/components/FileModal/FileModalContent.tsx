@@ -1,5 +1,6 @@
 import { FC, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useDispatch } from "react-redux";
 import {
   Typography,
   Box,
@@ -30,6 +31,7 @@ import {
   useDeleteFileMutation,
 } from "../../../../../../shell/services/mediaManager";
 import { fileExtension } from "../../utils/fileUtils";
+import { notify } from "../../../../../../shell/store/notifications";
 import { RenameFileModal } from "./RenameFileModal";
 import { fileTypeToColor } from "../../utils/fileUtils";
 
@@ -43,6 +45,8 @@ import { MoveFileDialog } from "./MoveFileDialog";
 import { formatLocalized } from "shell/i18n/dates";
 
 export const MEDIA_TITLE_MAXLENGTH = 255;
+
+type ApiErrorBody = { message?: string };
 
 interface Props {
   id?: string;
@@ -77,6 +81,7 @@ export const FileModalContent: FC<Props> = ({
   onOpenReplaceFileModal,
 }) => {
   const { t } = useTranslation();
+  const dispatch = useDispatch();
   const [newTitle, setNewTitle] = useState(title);
   const [isCopied, setIsCopied] = useState<boolean>(false);
   const [isCopiedZuid, setIsCopiedZuid] = useState<boolean>(false);
@@ -149,7 +154,7 @@ export const FileModalContent: FC<Props> = ({
   /**
    * @description Used to call api everytime the filename and alttext is updated
    */
-  const handleUpdateMutation = (
+  const handleUpdateMutation = async (
     renamedFilename?: string,
     isAltTextUpdate?: boolean,
     newGroupId = groupId
@@ -159,8 +164,9 @@ export const FileModalContent: FC<Props> = ({
     if (fileExtension(filename))
       constructedFileType = `.${fileExtension(filename)}`;
 
+    let request;
     if (isAltTextUpdate) {
-      updateFileAltTextMutation({
+      request = updateFileAltTextMutation({
         id,
         body: {
           group_id: newGroupId,
@@ -171,7 +177,7 @@ export const FileModalContent: FC<Props> = ({
         },
       });
     } else {
-      updateFile({
+      request = updateFile({
         id,
         previousGroupId: groupId,
         body: {
@@ -182,6 +188,27 @@ export const FileModalContent: FC<Props> = ({
             `${newFilename}${constructedFileType}`,
         },
       });
+    }
+
+    const res = await request;
+
+    if ("error" in res) {
+      const errorBody =
+        "data" in res.error ? (res.error.data as ApiErrorBody) : undefined;
+
+      if (!isAltTextUpdate) {
+        // Rename modal sets newFilename optimistically; revert so later saves don't send it
+        setNewFilename(
+          filename.substring(0, filename.lastIndexOf(".")) || filename
+        );
+      }
+
+      dispatch(
+        notify({
+          kind: "error",
+          message: errorBody?.message || t("media.fileUpdateFailed"),
+        })
+      );
     }
   };
 

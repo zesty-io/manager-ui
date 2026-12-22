@@ -1,5 +1,5 @@
-import { STARTER_BLOCKS } from "../../../../src/apps/schema/src/app/components/StarterBlocks/configs";
-import { API_ENDPOINTS } from "../../../support/api";
+import { STARTER_BLOCKS } from "../../../src/apps/schema/src/app/components/StarterBlocks/configs";
+import { API_ENDPOINTS } from "../../support/api";
 
 const TIMEOUT = { timeout: 60_000 };
 const testSufix = "------TEST";
