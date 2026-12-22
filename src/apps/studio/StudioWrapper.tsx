@@ -217,8 +217,10 @@ export const StudioWrapper = () => {
   // The block variant being dragged out of the Blocks panel, if any.
   const [draggingBlock, setDraggingBlock] =
     useState<StudioDraggingBlock | null>(null);
-  // A dropped block is on the canvas and waits for Save or Cancel.
+  // A dropped block is on the canvas and waits for Save or Cancel. The ref is
+  // its synchronous mirror: the bridge's replies and the canvas lock read it.
   const [isBlockPending, setIsBlockPending] = useState(false);
+  const blockPendingRef = useRef(false);
   // Whether the canvas's bridge can place a block (BRIDGE_READY capability).
   const [canvasSupportsBlocks, setCanvasSupportsBlocks] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
@@ -1139,14 +1141,17 @@ export const StudioWrapper = () => {
     () => {}
   );
   const blockBridgeReadyRef = useRef<(canPreview: boolean) => void>(() => {});
+  // The fresh canvas has posted its template map: a block still staged can be
+  // placed in it again.
+  const blockTemplateMapRef = useRef<() => void>(() => {});
   const handleBridgeReadyForHost = useCallback(
     (path?: string, capabilities?: string[]) => {
       // History first: it posts historyReset before the AI repaints a staged
       // change into the fresh frame.
       historyBridgeReadyRef.current(capabilities);
       aiBridgeReadyRef.current(path);
-      // A fresh canvas: no placeholders, no lock, and no reply still owed.
-      blockInsertsRef.current.clear();
+      // A fresh canvas: no placeholder, no lock, and no reply still owed. A
+      // block still staged is placed again (blockBridgeReadyRef).
       blockDropAnsweredRef.current = blockDropSentRef.current;
       setCanvasSupportsBlocks(!!capabilities?.includes("blockInsert"));
       blockBridgeReadyRef.current(!!capabilities?.includes("blockPreview"));
@@ -1975,13 +1980,33 @@ export const StudioWrapper = () => {
   // One drop is one step, even when it moves a block across regions.
   const handleReorderOutputWithHistory = useCallback(
     (msg: any) => {
+      // A region holding an unsaved block include is not reordered, whatever
+      // the canvas did: the reorder would move the include in source. The
+      // canvas has moved already, so it is reloaded to match the source again.
+      const codeIds = [
+        msg?.primaryCodeId,
+        ...(Array.isArray(msg?.regions)
+          ? msg.regions.map((region: any) => region?.codeId)
+          : []),
+      ].filter((codeId): codeId is string => typeof codeId === "string");
+      if (codeIds.some(isReorderLockedByBlock)) {
+        refreshPreviewFrame();
+        return;
+      }
       // The bridge has already moved the block, so the step before this one
       // keeps the snapshot it took before the drag.
       historyRef.current?.beginStep("reorder", true);
       handleReorderOutput(msg);
       historyRef.current?.endStep();
     },
-    [handleReorderOutput]
+    [handleReorderOutput, isReorderLockedByBlock, refreshPreviewFrame]
+  );
+  const handleTemplateSourceMapForHost = useCallback(
+    (msg: any) => {
+      handleTemplateSourceMap(msg);
+      blockTemplateMapRef.current();
+    },
+    [handleTemplateSourceMap]
   );
 
   // An inline edit's keystrokes echo one at a time; they coalesce per element.
@@ -2003,7 +2028,7 @@ export const StudioWrapper = () => {
     interactionMode,
     syncBridgeInteractionMode,
     postCommandToBridge,
-    handleTemplateSourceMap,
+    handleTemplateSourceMap: handleTemplateSourceMapForHost,
     handleReorderOutput: handleReorderOutputWithHistory,
     handleLayoutContentUpdate: handleLayoutContentUpdateWithHistory,
     handleLayersTree,
@@ -2528,6 +2553,7 @@ export const StudioWrapper = () => {
     loadedPath: previewPath,
     reloadCanvas: refreshPreviewFrame,
     onPreviewSettled: handleAiPreviewSettled,
+    isBlockPreviewPending: () => blockPendingRef.current,
   });
   aiRegionSavedRef.current = handleAiRegionSaved;
   aiRegionReplacedRef.current = handleAiRegionReplaced;
@@ -2593,6 +2619,7 @@ export const StudioWrapper = () => {
     getAiState,
     restoreAiState,
     isAiRenderPending,
+    isBlockPreviewPending: () => blockPendingRef.current,
     reloadCanvas: refreshPreviewFrame,
     // An undone value is not the canvas echoing a keystroke, so TinyMCE must
     // not be handed it as one.
@@ -2777,9 +2804,16 @@ export const StudioWrapper = () => {
     failed: boolean;
     rendering: boolean;
     fillRequestId: number | null;
+    // Where it was dropped and what its placeholder says, to place it again
+    // in a canvas that reloaded before Save or Cancel.
+    target: BlockDropTarget;
+    blockName: string;
+    variantName: string;
+    // Set from a reload until the fresh canvas's template map arrives, then
+    // while that placement is unanswered.
+    awaitingPlacement: boolean;
+    replacing: boolean;
   } | null>(null);
-  // Synchronous mirror of isBlockPending, for the bridge's replies.
-  const blockPendingRef = useRef(false);
   const setBlockPending = useCallback((pending: boolean) => {
     blockPendingRef.current = pending;
     setIsBlockPending(pending);
@@ -2840,6 +2874,7 @@ export const StudioWrapper = () => {
     const last = lastBlockInsertRef.current;
     if (!last || last.placeholderId !== placeholderId) return;
     if (!blockPendingRef.current) return;
+    last.replacing = false;
     lockForBlockPreview();
   };
 
@@ -2853,6 +2888,16 @@ export const StudioWrapper = () => {
   blockPlaceholderRefusedRef.current = (placeholderId: string) => {
     const last = lastBlockInsertRef.current;
     if (!last || last.placeholderId !== placeholderId) return;
+    if (last.replacing) {
+      // A reloaded canvas would not place it again. The source still holds
+      // the block, so it still waits for Save or Cancel, on a locked canvas
+      // that shows no placeholder.
+      last.replacing = false;
+      if (blockPendingRef.current) {
+        postCommandToBridge({ action: "setPreviewLock", locked: true });
+      }
+      return;
+    }
     lastBlockInsertRef.current = null;
     setBlockPending(false);
     // The canvas never showed the insert, so it is discarded rather than
@@ -2861,13 +2906,6 @@ export const StudioWrapper = () => {
     const discarded =
       last.stepId !== null && studioHistory.discardTopStep(last.stepId);
     if (!discarded) restoreLayoutRegions({ [last.codeId]: last.before });
-  };
-
-  blockBridgeReadyRef.current = (canPreview: boolean) => {
-    canvasPreviewsBlocksRef.current = canPreview;
-    // The reloaded canvas has no placeholder and starts unlocked.
-    lastBlockInsertRef.current = null;
-    setBlockPending(false);
   };
 
   // Whether the last dropped block is still in its region's staged source.
@@ -2879,6 +2917,47 @@ export const StudioWrapper = () => {
     return countOccurrences(source, insert.parsley) > insert.countBefore;
   }, [getLayoutRegionSnapshot]);
 
+  // The reloaded canvas has no placeholder and starts unlocked. After a
+  // save, or a discard, nothing is staged any more. Any other reload (the
+  // side panel's item save, a history restore the canvas did not answer, the
+  // AI sending the canvas back to its page) leaves the block staged: it keeps
+  // its reorder lock and its prompt, and is placed and locked again once the
+  // fresh canvas has posted its template map. Its step went with the history.
+  blockBridgeReadyRef.current = (canPreview: boolean) => {
+    canvasPreviewsBlocksRef.current = canPreview;
+    const insert = lastBlockInsertRef.current;
+    if (insert && isLastBlockStaged()) {
+      const kept = blockInsertsRef.current.get(insert.codeId);
+      blockInsertsRef.current.clear();
+      if (kept) blockInsertsRef.current.set(insert.codeId, kept);
+      insert.stepId = null;
+      insert.fillRequestId = null;
+      insert.awaitingPlacement = true;
+      insert.replacing = false;
+      setBlockPending(true);
+      return;
+    }
+    blockInsertsRef.current.clear();
+    lastBlockInsertRef.current = null;
+    setBlockPending(false);
+  };
+
+  blockTemplateMapRef.current = () => {
+    const insert = lastBlockInsertRef.current;
+    if (!insert?.awaitingPlacement || !blockPendingRef.current) return;
+    insert.awaitingPlacement = false;
+    insert.replacing = true;
+    postCommandToBridge({
+      action: "insertBlockPlaceholder",
+      codeId: insert.target.codeId,
+      layoutId: insert.target.layoutId,
+      position: insert.target.position,
+      placeholderId: insert.placeholderId,
+      blockName: insert.blockName,
+      variantName: insert.variantName,
+    });
+  };
+
   // Undo (Cancel included) takes the block off the canvas: unlock. Redo puts
   // the placeholder back as it was snapshotted, before its render arrived:
   // lock again and show the render again. Save and discard reload the canvas.
@@ -2887,8 +2966,15 @@ export const StudioWrapper = () => {
     if (staged === blockPendingRef.current) return;
     setBlockPending(staged);
     if (staged) lockForBlockPreview();
-    else postCommandToBridge({ action: "setPreviewLock", locked: false });
+    // A staged AI change keeps the canvas locked.
+    else {
+      postCommandToBridge({
+        action: "setPreviewLock",
+        locked: !!getAiState().stagedCodeId,
+      });
+    }
   }, [
+    getAiState,
     isLastBlockStaged,
     lockForBlockPreview,
     postCommandToBridge,
@@ -2933,6 +3019,11 @@ export const StudioWrapper = () => {
           failed: false,
           rendering: false,
           fillRequestId: null,
+          target,
+          blockName: block.modelLabel,
+          variantName: block.variantLabel,
+          awaitingPlacement: false,
+          replacing: false,
         };
         const inserts = blockInsertsRef.current.get(target.codeId) || [];
         inserts.push({ parsley, countBefore });
@@ -3012,17 +3103,32 @@ export const StudioWrapper = () => {
   };
 
   // Cancel undoes the block's step, which takes it off the canvas; the
-  // history then unlocks the canvas (syncBlockPending). Only that step: an
-  // edit made since sits on top of it and is undone first by hand.
+  // history then unlocks the canvas (syncBlockPending). An edit made since
+  // sits on top of that step and is undone first, by hand. Once the step is
+  // gone (a reload or a failed restore reset the history), Cancel puts the
+  // region's source back as it was before the drop and reloads the canvas.
   const blockStepId = lastBlockInsertRef.current?.stepId ?? null;
+  const blockStepInHistory =
+    blockStepId !== null && studioHistory.hasStep(blockStepId);
   const canCancelBlock =
     isBlockPending &&
-    blockStepId !== null &&
-    studioHistory.canUndo &&
-    studioHistory.isNextUndo(blockStepId);
+    !saveBarIsSaving &&
+    !isRefreshing &&
+    (blockStepInHistory
+      ? studioHistory.canUndo && studioHistory.isNextUndo(blockStepId)
+      : true);
   const handleBlockPromptCancel = () => {
     if (!canCancelBlock) return;
-    studioHistory.undo();
+    const insert = lastBlockInsertRef.current;
+    if (!insert) return;
+    if (blockStepInHistory) {
+      studioHistory.undo();
+      return;
+    }
+    lastBlockInsertRef.current = null;
+    setBlockPending(false);
+    restoreLayoutRegions({ [insert.codeId]: insert.before });
+    refreshPreviewFrame();
   };
 
   const toConnectField = (field: any): ConnectField => ({
@@ -3294,6 +3400,7 @@ export const StudioWrapper = () => {
                 lastDiscard={aiLastDiscard}
                 imageFieldNames={aiImageFieldNames}
                 getSelection={getAiSelection}
+                promptDisabled={isBlockPending}
                 onRequestPendingChange={setIsAiRequestPending}
                 onBeforeReplyApplied={handleBeforeAiReplyApplied}
                 onAfterReplyApplied={handleAfterAiReplyApplied}
@@ -3441,7 +3548,7 @@ export const StudioWrapper = () => {
                   size="small"
                   color="inherit"
                   onClick={handleBlockPromptCancel}
-                  disabled={!canCancelBlock || saveBarIsSaving}
+                  disabled={!canCancelBlock}
                 >
                   {t("common.cancel")}
                 </Button>

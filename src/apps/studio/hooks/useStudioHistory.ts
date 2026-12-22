@@ -87,6 +87,8 @@ type Args = {
   getAiState: () => StudioAiState;
   restoreAiState: (state: StudioAiState) => void;
   isAiRenderPending: () => boolean;
+  // A dropped block waits for Save or Cancel: the canvas stays locked.
+  isBlockPreviewPending?: () => boolean;
   reloadCanvas: () => void;
   onBeforeApply?: () => void;
   onApplied?: (contentWrites: AppliedContentWrite[]) => void;
@@ -461,11 +463,17 @@ export const useStudioHistory = (args: Args) => {
   // but "restore-failed"), so the canvas did not change; the host applied
   // nothing either, so the two still agree and the staged edits stay. The
   // history goes, because the step could not be restored. A lock posted
-  // ahead of a redo into an AI change is put back to match the host.
+  // ahead of a redo into an AI change is put back to match the host, and a
+  // dropped block still waiting keeps the canvas locked.
   const failRestore = useCallback(
     (reply?: unknown) => {
-      const { dispatch, enabled, getAiState, postCommandToBridge } =
-        argsRef.current;
+      const {
+        dispatch,
+        enabled,
+        getAiState,
+        isBlockPreviewPending,
+        postCommandToBridge,
+      } = argsRef.current;
       console.warn(
         "Studio: the canvas could not restore a history step",
         reply
@@ -475,7 +483,7 @@ export const useStudioHistory = (args: Args) => {
       );
       postCommandToBridge({
         action: "setPreviewLock",
-        locked: !!getAiState().stagedCodeId,
+        locked: !!getAiState().stagedCodeId || !!isBlockPreviewPending?.(),
       });
       reset(enabled);
     },
@@ -747,6 +755,14 @@ export const useStudioHistory = (args: Args) => {
     [bump, closeStep]
   );
 
+  // Whether this step is still in the history, undone or not.
+  const hasStep = useCallback(
+    (stepId: number): boolean =>
+      openRef.current?.id === stepId ||
+      stepsRef.current.some((step) => step.id === stepId),
+    []
+  );
+
   // Whether the next undo takes back exactly this step: it is the newest
   // step not yet undone, and no newer edit is still open on top of it.
   const isNextUndo = useCallback((stepId: number): boolean => {
@@ -817,6 +833,7 @@ export const useStudioHistory = (args: Args) => {
     revertToBase,
     discardTopStep,
     isNextUndo,
+    hasStep,
   };
 };
 

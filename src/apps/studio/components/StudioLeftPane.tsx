@@ -47,7 +47,9 @@ export const StudioLeftPane = ({
           borderBottom: (theme) => `1px solid ${theme.palette.border}`,
           "& .MuiTabs-indicator": { bgcolor: "primary.main" },
           "& .MuiTab-root": { minHeight: 40, minWidth: 0, px: 1 },
-          "& .MuiTab-root.Mui-selected": { color: "primary.main" },
+          // Figma "Layers Blocks": the active tab's text keeps its colour and
+          // gets heavier; only the indicator is orange.
+          "& .MuiTab-root.Mui-selected": { fontWeight: 600 },
         }}
       >
         <Tab

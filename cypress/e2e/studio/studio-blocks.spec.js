@@ -132,7 +132,7 @@ describe("Studio Blocks", () => {
       .as("echoCanvas");
 
   // Records the echoed commands, and answers each historyRestore as the
-  // bridge would.
+  // bridge would: restored, or refused while `__failRestores` is set.
   const recordHostCommands = () =>
     cy.window().then((win) => {
       win.__hostCommands = [];
@@ -149,7 +149,8 @@ describe("Studio Blocks", () => {
               stepId: command.stepId,
               direction: command.direction,
               codeIds: [],
-              ok: true,
+              ok: !win.__failRestores,
+              ...(win.__failRestores ? { reason: "step-not-found" } : {}),
             },
           },
           "*"
@@ -320,6 +321,28 @@ describe("Studio Blocks", () => {
     cy.get(row(toLayoutId)).trigger("dragover", "bottom", { dataTransfer });
     cy.get(row(fromLayoutId)).trigger("dragend", { dataTransfer });
   };
+
+  // What the canvas reports after moving Two above One.
+  const swapOneAndTwo = () => ({
+    type: "REORDER_OUTPUT",
+    regions: [
+      {
+        codeId: viewZUID,
+        selector: "[data-layout-id]",
+        orderedLayoutIds: ["2", "1"],
+        layoutStructure: [
+          { layoutId: "2", parentLayoutId: null },
+          { layoutId: "1", parentLayoutId: null },
+        ],
+        outputHtml:
+          '<div data-layout-id="2">Two</div><div data-layout-id="1">One</div>',
+      },
+    ],
+    primaryCodeId: viewZUID,
+    selectedLayoutId: "2",
+    selectedLayoutBreadcrumb: [{ layoutId: "2", label: "div" }],
+    selector: "[data-layout-id]",
+  });
 
   // What a save would write for the seeded view, answered here.
   const interceptViewSave = () =>
@@ -547,26 +570,7 @@ describe("Studio Blocks", () => {
 
   it("keeps the include where it was dropped after a pending reorder", () => {
     readyWithSource();
-    postBridgeMessage({
-      type: "REORDER_OUTPUT",
-      regions: [
-        {
-          codeId: viewZUID,
-          selector: "[data-layout-id]",
-          orderedLayoutIds: ["2", "1"],
-          layoutStructure: [
-            { layoutId: "2", parentLayoutId: null },
-            { layoutId: "1", parentLayoutId: null },
-          ],
-          outputHtml:
-            '<div data-layout-id="2">Two</div><div data-layout-id="1">One</div>',
-        },
-      ],
-      primaryCodeId: viewZUID,
-      selectedLayoutId: "2",
-      selectedLayoutBreadcrumb: [{ layoutId: "2", label: "div" }],
-      selector: "[data-layout-id]",
-    });
+    postBridgeMessage(swapOneAndTwo());
     cy.getBySelector("StudioLayoutSaveBar").should("exist");
     openVariants();
     dropOnCanvas({ codeId: viewZUID, layoutId: "1", position: "before" });
@@ -754,5 +758,126 @@ describe("Studio Blocks", () => {
     // Still waiting on a decision.
     cy.getBySelector("StudioBlockSaveSnackbar").should("be.visible");
     cy.getBySelector("StudioBlockCancelButton").should("be.enabled");
+  });
+
+  it("shows the same render again on redo without asking PVL twice", () => {
+    stubPvl({ statusCode: 200, body: RENDERED_BLOCK });
+    readyWithSource(PREVIEW_CAPABILITIES);
+    openVariants();
+    dropOnCanvas({ codeId: viewZUID, layoutId: "2", position: "after" });
+    answerPlaceholder(true);
+    hostCommands("fillBlockPlaceholder").should("have.length", 1);
+
+    cy.getBySelector("StudioUndoButton").click();
+    cy.getBySelector("StudioBlockSaveSnackbar").should("not.exist");
+    cy.getBySelector("StudioRedoButton").click();
+    cy.getBySelector("StudioBlockSaveSnackbar").should("be.visible");
+    expectPreviewLock(true);
+    hostCommands("fillBlockPlaceholder").should((fills) => {
+      expect(fills).to.have.length(2);
+      expect(fills[1].placeholderId).to.eq(fills[0].placeholderId);
+      expect(fills[0].html).to.eq(RENDERED_BLOCK);
+      expect(fills[1].html).to.eq(RENDERED_BLOCK);
+    });
+    cy.get("@pvl.all").should("have.length", 1);
+  });
+
+  it("keeps the canvas locked when Cancel's restore fails, then cancels by reloading", () => {
+    interceptViewSave();
+    readyWithSource();
+    openVariants();
+    dropOnCanvas({ codeId: viewZUID, layoutId: "2", position: "after" });
+    answerPlaceholder(true);
+    expectPreviewLock(true);
+
+    cy.window().then((win) => {
+      win.__failRestores = true;
+    });
+    hostCommands("setPreviewLock")
+      .its("length")
+      .then((locksBefore) => {
+        cy.getBySelector("StudioBlockCancelButton").click();
+        hostCommands("historyRestore").should("have.length", 1);
+        // The failed restore resets the history and posts the lock again:
+        // still locked, because the block still waits.
+        hostCommands("setPreviewLock").should((cmds) => {
+          expect(cmds).to.have.length(locksBefore + 1);
+          expect(cmds[locksBefore]).to.include({ locked: true });
+        });
+      });
+    cy.getBySelector("StudioBlockSaveSnackbar").should("be.visible");
+
+    // The block's step went with the history: Cancel now puts the source
+    // back and reloads the canvas, without saving.
+    cy.get("@echoCanvas.all")
+      .its("length")
+      .then((loads) => {
+        cy.getBySelector("StudioBlockCancelButton")
+          .should("be.enabled")
+          .click();
+        cy.get("@echoCanvas.all").should("have.length", loads + 1);
+      });
+    cy.getBySelector("StudioBlockSaveSnackbar").should("not.exist");
+    cy.getBySelector("StudioLayoutSaveBar").should("not.exist");
+    cy.get("@updateWebView.all").should("have.length", 0);
+  });
+
+  it("places a staged block again after a reload that is not a save, and keeps it where it was dropped", () => {
+    stubPvl({ statusCode: 200, body: RENDERED_BLOCK });
+    readyWithSource(PREVIEW_CAPABILITIES);
+    openVariants();
+    dropOnCanvas({ codeId: viewZUID, layoutId: "2", position: "before" });
+    answerPlaceholder(true).then((placeholder) => {
+      hostCommands("fillBlockPlaceholder").should("have.length", 1);
+
+      // A fresh canvas, as after the side panel's item save: no placeholder,
+      // unlocked, and the block still staged.
+      bridgeReady(PREVIEW_CAPABILITIES);
+      cy.getBySelector("StudioBlockSaveSnackbar").should("be.visible");
+      postBridgeMessage({
+        type: "TEMPLATE_SOURCE_MAP",
+        templateSourceByCodeId: { [viewZUID]: LAYOUT_SOURCE },
+      });
+      hostCommands("insertBlockPlaceholder")
+        .should("have.length", 2)
+        .its(1)
+        .should("include", {
+          placeholderId: placeholder.placeholderId,
+          codeId: viewZUID,
+          layoutId: "2",
+          position: "before",
+          blockName: BLOCK_LABEL,
+          variantName: VARIANT_LABEL,
+        });
+      postBridgeMessage({
+        type: "BLOCK_PLACEHOLDER_RESULT",
+        placeholderId: placeholder.placeholderId,
+        ok: true,
+      });
+      expectPreviewLock(true);
+      hostCommands("fillBlockPlaceholder")
+        .should("have.length", 2)
+        .its(1)
+        .should("include", {
+          placeholderId: placeholder.placeholderId,
+          html: RENDERED_BLOCK,
+        });
+    });
+    cy.get("@pvl.all").should("have.length", 1);
+
+    // A reorder the canvas reports anyway is not staged, and the canvas is
+    // reloaded to match the source.
+    cy.get("@echoCanvas.all")
+      .its("length")
+      .then((loads) => {
+        postBridgeMessage(swapOneAndTwo());
+        cy.get("@echoCanvas.all").should("have.length", loads + 1);
+      });
+
+    interceptViewSave();
+    cy.getBySelector("StudioBlockSaveButton").should("be.enabled").click();
+    cy.wait("@updateWebView")
+      .its("request.body.code")
+      .should("eq", `<div>One</div>\n${PARSLEY}\n<div>Two</div>`);
   });
 });

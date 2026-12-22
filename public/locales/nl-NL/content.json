@@ -647,6 +647,7 @@
   "studioAddLink": "Link toevoegen",
   "studioAgenticStudioBy": "Agentic Studio door",
   "studioAiAssistantTitle": "AI-assistent",
+  "studioAiBlockPending": "Sla het toegevoegde blok op of annuleer het om de AI iets te vragen",
   "studioAiButton": "AI",
   "studioAiChangesDiscarded": "Wijzigingen verworpen",
   "studioAiEmptyFile": "De assistent gaf een leeg bestand terug, dus er is niets gewijzigd.",

@@ -647,6 +647,7 @@
   "studioAddLink": "Add Link",
   "studioAgenticStudioBy": "Agentic Studio by",
   "studioAiAssistantTitle": "AI Assistant",
+  "studioAiBlockPending": "Save or cancel the dropped block to ask the AI",
   "studioAiButton": "AI",
   "studioAiChangesDiscarded": "Changes discarded",
   "studioAiEmptyFile": "The assistant returned an empty file, so nothing was changed.",

@@ -132,6 +132,8 @@ type Args = {
   // Runs when a preview stops loading — painted, or failed — so an AI turn's
   // undo step can close once the canvas shows its result.
   onPreviewSettled?: () => void;
+  // A dropped block waits for Save or Cancel: the canvas stays locked.
+  isBlockPreviewPending?: () => boolean;
 };
 
 // AI edits to the page's own view. The model's whole-file replacement is
@@ -153,6 +155,7 @@ export const useStudioAiEdit = ({
   loadedPath,
   reloadCanvas,
   onPreviewSettled,
+  isBlockPreviewPending,
 }: Args) => {
   const { t } = useTranslation();
   const dispatch = useDispatch();
@@ -167,6 +170,8 @@ export const useStudioAiEdit = ({
   // Synchronous mirror of preview, for getAiState: undo history reads it in
   // the same tick as the change that set it.
   const previewRef = useRef<StudioAiPreview | null>(null);
+  const isBlockPreviewPendingRef = useRef(isBlockPreviewPending);
+  isBlockPreviewPendingRef.current = isBlockPreviewPending;
   const onPreviewSettledRef = useRef(onPreviewSettled);
   onPreviewSettledRef.current = onPreviewSettled;
   const setPreview = useCallback((next: StudioAiPreview | null) => {
@@ -515,7 +520,7 @@ export const useStudioAiEdit = ({
       setPreviewState(state.preview);
       postCommandToBridge({
         action: "setPreviewLock",
-        locked: !!state.stagedCodeId,
+        locked: !!state.stagedCodeId || !!isBlockPreviewPendingRef.current?.(),
       });
     },
     [clearPendingPaint, pageItemZUID, postCommandToBridge]

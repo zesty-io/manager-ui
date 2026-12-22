@@ -681,6 +681,7 @@
   "studioAddLink": "Добавить ссылку",
   "studioAgenticStudioBy": "Agentic Studio от",
   "studioAiAssistantTitle": "ИИ-ассистент",
+  "studioAiBlockPending": "Сохраните или отмените добавленный блок, чтобы спросить ИИ",
   "studioAiButton": "ИИ",
   "studioAiChangesDiscarded": "Изменения отменены",
   "studioAiEmptyFile": "Ассистент вернул пустой файл, поэтому ничего не изменено.",
