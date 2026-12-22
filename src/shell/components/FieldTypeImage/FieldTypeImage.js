@@ -14,7 +14,7 @@ const fileSx = {
   borderRadius: "3px 3px 3px 0",
   height: 200,
   width: 200,
-  mt: "6px",
+  mt: 0.75,
   overflow: "hidden",
   position: "relative",
   display: "flex",
@@ -23,9 +23,9 @@ const fileSx = {
 };
 
 const checkerboard = (theme) => {
-  const c = theme.palette.grey[100];
-  const square = `linear-gradient(45deg, ${c} 25%, transparent 25%, transparent 75%, ${c} 75%, ${c})`;
-  return `${square}, ${square}`;
+  const tileColor = theme.palette.grey[100];
+  const diagonalTiles = `linear-gradient(45deg, ${tileColor} 25%, transparent 25%, transparent 75%, ${tileColor} 75%, ${tileColor})`;
+  return `${diagonalTiles}, ${diagonalTiles}`;
 };
 
 const imageSx = {
@@ -91,7 +91,7 @@ class FieldTypeImageBase extends React.PureComponent {
             }),
           }}
         >
-          <Box sx={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }}>
             {/*
               <h3>Drop images here to upload them to your media</h3>
               <input type="file" className={styles.DropZone} />
@@ -133,7 +133,13 @@ function Image(props) {
       component="figure"
       sx={{
         ...fileSx,
-        "& > button": { p: "8px 10px", position: "absolute", top: 0, right: 0 },
+        "& > button": {
+          py: 1,
+          px: 1.25,
+          position: "absolute",
+          top: 0,
+          right: 0,
+        },
       }}
     >
       {props.imageZUID.substr(0, 4) === "http" ? (
