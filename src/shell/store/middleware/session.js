@@ -12,18 +12,23 @@ export const session =
 
       // Ensure a promise was returned
       if (result?.then) {
-        result.then((data) => {
-          if (data?.status === 401) {
-            const state = store.getState();
-            if (state.auth.valid) {
-              // User is not logging in and a request was unauthenticated
-              store.dispatch(endSession());
+        // .then() forks a new promise that nobody awaits, so the no-op rejection handler stops it
+        // from reporting an unhandled rejection. Callers still get the rejection via `result`.
+        result.then(
+          (data) => {
+            if (data?.status === 401) {
+              const state = store.getState();
+              if (state.auth.valid) {
+                // User is not logging in and a request was unauthenticated
+                store.dispatch(endSession());
+              }
             }
-          }
 
-          // Ensure we continue promise resolution value
-          return data;
-        });
+            // Ensure we continue promise resolution value
+            return data;
+          },
+          () => {}
+        );
       }
 
       // Ensure we continue the promise chain
