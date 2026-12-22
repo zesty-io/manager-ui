@@ -755,6 +755,7 @@
   "tagNavigation": "Navigation",
   "tagNone": "No Tag",
   "tagSection": "Section",
+  "tagSvg": "SVG",
   "tagText": "Text",
   "unpublished": "Unpublished {{title}}",
   "unscheduledVersion": "Unscheduled version {{version}}",
