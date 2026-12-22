@@ -410,6 +410,59 @@ describe("AI drawer", () => {
       cy.getBySelector("toast").should("not.exist");
     });
 
+    // The refKey is the target field, when the image has one.
+    ["generated-image", "page_image"].forEach((refKey) => {
+      it(`lists an image generated for ${refKey} in an already loaded Media app`, () => {
+        const binId = "1-e2e-media-bin";
+        const fileId = "3-e2e000-stub00";
+        let files = [];
+        cy.intercept("GET", "**/site/*/bins", {
+          body: { data: [{ id: binId, name: "E2E bin", default: true }] },
+        });
+        cy.intercept("GET", "**/eco/*/bins", { body: { data: [] } });
+        cy.intercept("GET", `**/bin/${binId}/groups`, { body: { data: [] } });
+        cy.intercept("GET", `**/bin/${binId}/files`, (req) =>
+          req.reply({ body: { data: files } })
+        ).as("getBinFiles");
+        // In-app navigation: a reload would drop the cache under test.
+        const navigate = (path) =>
+          cy.window().then((win) => {
+            win.history.pushState({}, "", path);
+            win.dispatchEvent(new win.PopStateEvent("popstate"));
+          });
+
+        const reply = JSON.stringify([
+          { type: "SET_VALUE", payload: { refKey, value: fileId } },
+        ]);
+        openDrawerWithReply(reply, () => {
+          navigate("/media");
+          cy.wait("@getBinFiles");
+          cy.getBySelector(fileId).should("not.exist");
+          cy.then(() => {
+            files = [
+              {
+                id: fileId,
+                bin_id: binId,
+                group_id: binId,
+                filename: "generated.png",
+                title: "",
+                url: "https://e2e.media.zestyio.com/generated.png",
+                created_at: new Date().toISOString(),
+              },
+            ];
+          });
+          navigate(
+            `/content/${Cypress.env("modelZUID")}/${Cypress.env("itemZUID")}`
+          );
+        });
+
+        cy.getBySelector("AIDrawerGeneratedImage").should("exist");
+        navigate("/media");
+        cy.wait("@getBinFiles");
+        cy.getBySelector(fileId).should("exist");
+      });
+    });
+
     it("does not auto-apply a generated image", () => {
       // The code-editor warning shows that auto-apply ran over the reply.
       // Only the last of one pass's warnings is shown, so the image goes last.
