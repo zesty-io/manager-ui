@@ -1412,26 +1412,28 @@ export const useLayoutReorderState = ({
   );
 
   // Writes `parsley` as a text node beside the element, with a copy of the
-  // element's own indentation, and reports whether it staged anything so the
-  // caller posts the canvas placeholder only on success.
+  // element's own indentation. Returns the text it added, padding included,
+  // as it now reads in the region's source, or null when it staged nothing:
+  // the caller posts the canvas placeholder only on success, and can later
+  // take that exact text out again.
   const handleLayoutInsertBlock = useCallback(
     (
       codeId: string,
       layoutId: string,
       position: BlockDropPosition,
       parsley: string
-    ): boolean => {
-      if (!codeId || !layoutId || !parsley) return false;
+    ): string | null => {
+      if (!codeId || !layoutId || !parsley) return null;
 
       const cached = templateSourceByCodeIdRef.current[codeId];
-      if (!cached) return false;
+      if (!cached) return null;
 
       const found = resolveLayoutLeaf(cached, layoutId);
-      if (!found) return false;
+      if (!found) return null;
 
       const { doc, root, leaf } = found;
       const parent = leaf.parentNode;
-      if (!parent || !canInsertBlockBeside(leaf)) return false;
+      if (!parent || !canInsertBlockBeside(leaf)) return null;
 
       // An element with nothing in front of it still gets the include on a
       // line of its own.
@@ -1447,7 +1449,7 @@ export const useLayoutReorderState = ({
       }
 
       stageLayoutSourceUpdate(codeId, root.innerHTML);
-      return true;
+      return position === "before" ? parsley + indent : indent + parsley;
     },
     [stageLayoutSourceUpdate]
   );

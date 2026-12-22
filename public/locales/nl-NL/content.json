@@ -665,6 +665,8 @@
   "studioAiPreviewUnavailable": "Voorbeeld niet beschikbaar",
   "studioBackToElement": "Terug naar element",
   "studioBlockAdded": "Blok toegevoegd. Sla op om het te behouden, of annuleer om het te verwijderen.",
+  "studioBlockCancelUnavailable": "Blok toegevoegd. Annuleren kan het niet meer onderscheiden van je andere wijzigingen: sla het op of verwerp alle wijzigingen.",
+  "studioBlockNotShown": "Blok toegevoegd, maar het wordt niet op deze pagina getoond. Sla op om het te zien, of annuleer om het te verwijderen.",
   "studioBlockPreviewRendering": "Voorbeeld wordt gemaakt…",
   "studioBlockPreviewUnavailable": "Voorbeeld niet beschikbaar — sla op om dit blok te zien",
   "studioBlockVariantsEmpty": "Geen varianten",

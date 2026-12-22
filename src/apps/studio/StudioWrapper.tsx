@@ -221,6 +221,9 @@ export const StudioWrapper = () => {
   // its synchronous mirror: the bridge's replies and the canvas lock read it.
   const [isBlockPending, setIsBlockPending] = useState(false);
   const blockPendingRef = useRef(false);
+  // A reloaded canvas would not place the pending block again: the source
+  // holds it, the canvas does not show it.
+  const [isBlockHidden, setIsBlockHidden] = useState(false);
   // Whether the canvas's bridge can place a block (BRIDGE_READY capability).
   const [canvasSupportsBlocks, setCanvasSupportsBlocks] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
@@ -2798,6 +2801,10 @@ export const StudioWrapper = () => {
     stepId: number | null;
     codeId: string;
     before: ReturnType<typeof getLayoutRegionSnapshot>;
+    // The region's source right after the insert, and the exact text the
+    // insert added: Cancel without the history takes back only that.
+    after: string | null;
+    insertedText: string;
     parsley: string;
     countBefore: number;
     html: string | null;
@@ -2817,6 +2824,7 @@ export const StudioWrapper = () => {
   const setBlockPending = useCallback((pending: boolean) => {
     blockPendingRef.current = pending;
     setIsBlockPending(pending);
+    if (!pending) setIsBlockHidden(false);
   }, []);
 
   const markBlockPreviewUnavailable = useCallback(
@@ -2875,6 +2883,7 @@ export const StudioWrapper = () => {
     if (!last || last.placeholderId !== placeholderId) return;
     if (!blockPendingRef.current) return;
     last.replacing = false;
+    setIsBlockHidden(false);
     lockForBlockPreview();
   };
 
@@ -2891,9 +2900,10 @@ export const StudioWrapper = () => {
     if (last.replacing) {
       // A reloaded canvas would not place it again. The source still holds
       // the block, so it still waits for Save or Cancel, on a locked canvas
-      // that shows no placeholder.
+      // that shows no placeholder; the prompt says so.
       last.replacing = false;
       if (blockPendingRef.current) {
+        setIsBlockHidden(true);
         postCommandToBridge({ action: "setPreviewLock", locked: true });
       }
       return;
@@ -2935,6 +2945,9 @@ export const StudioWrapper = () => {
       insert.awaitingPlacement = true;
       insert.replacing = false;
       setBlockPending(true);
+      // Locked from the start: the fresh canvas takes no gesture while the
+      // block waits to be placed again.
+      postCommandToBridge({ action: "setPreviewLock", locked: true });
       return;
     }
     blockInsertsRef.current.clear();
@@ -2947,6 +2960,9 @@ export const StudioWrapper = () => {
     if (!insert?.awaitingPlacement || !blockPendingRef.current) return;
     insert.awaitingPlacement = false;
     insert.replacing = true;
+    // The bridge refuses a placeholder on a locked canvas, so the lock is
+    // lifted for that one command only: the three are handled back to back.
+    postCommandToBridge({ action: "setPreviewLock", locked: false });
     postCommandToBridge({
       action: "insertBlockPlaceholder",
       codeId: insert.target.codeId,
@@ -2956,6 +2972,7 @@ export const StudioWrapper = () => {
       blockName: insert.blockName,
       variantName: insert.variantName,
     });
+    postCommandToBridge({ action: "setPreviewLock", locked: true });
   };
 
   // Undo (Cancel included) takes the block off the canvas: unlock. Redo puts
@@ -3000,12 +3017,13 @@ export const StudioWrapper = () => {
       const parsley = buildBlockParsley(block.modelName, block.variantZUID);
       const countBefore = countOccurrences(before.source || "", parsley);
       const stepId = historyRef.current?.beginStep("block") ?? null;
-      const inserted = handleLayoutInsertBlock(
+      const insertedText = handleLayoutInsertBlock(
         target.codeId,
         target.layoutId,
         target.position,
         parsley
       );
+      const inserted = insertedText !== null;
       if (inserted) {
         const placeholderId = uuidv4();
         lastBlockInsertRef.current = {
@@ -3013,6 +3031,8 @@ export const StudioWrapper = () => {
           stepId,
           codeId: target.codeId,
           before,
+          after: getLayoutRegionSnapshot(target.codeId).source,
+          insertedText,
           parsley,
           countBefore,
           html: null,
@@ -3105,18 +3125,39 @@ export const StudioWrapper = () => {
   // Cancel undoes the block's step, which takes it off the canvas; the
   // history then unlocks the canvas (syncBlockPending). An edit made since
   // sits on top of that step and is undone first, by hand. Once the step is
-  // gone (a reload or a failed restore reset the history), Cancel puts the
-  // region's source back as it was before the drop and reloads the canvas.
+  // gone (a reload or a failed restore reset the history), Cancel takes the
+  // include out of the source itself and reloads the canvas: the whole
+  // region goes back to before the drop only if nothing changed it since;
+  // otherwise only the inserted text is taken out, and only where it occurs
+  // once. Anywhere else it cannot tell which copy is the block, so Cancel
+  // stays off and the prompt says why.
   const blockStepId = lastBlockInsertRef.current?.stepId ?? null;
   const blockStepInHistory =
     blockStepId !== null && studioHistory.hasStep(blockStepId);
+  const getBlockCancelSource = (): {
+    restoreBefore: boolean;
+    source: string | null;
+  } | null => {
+    const insert = lastBlockInsertRef.current;
+    if (!insert) return null;
+    const { source } = getLayoutRegionSnapshot(insert.codeId);
+    if (typeof source !== "string") return null;
+    if (source === insert.after) return { restoreBefore: true, source: null };
+    if (countOccurrences(source, insert.insertedText) !== 1) return null;
+    return {
+      restoreBefore: false,
+      source: source.replace(insert.insertedText, () => ""),
+    };
+  };
+  const blockCancelAmbiguous =
+    isBlockPending && !blockStepInHistory && !getBlockCancelSource();
   const canCancelBlock =
     isBlockPending &&
     !saveBarIsSaving &&
     !isRefreshing &&
     (blockStepInHistory
       ? studioHistory.canUndo && studioHistory.isNextUndo(blockStepId)
-      : true);
+      : !blockCancelAmbiguous);
   const handleBlockPromptCancel = () => {
     if (!canCancelBlock) return;
     const insert = lastBlockInsertRef.current;
@@ -3125,11 +3166,22 @@ export const StudioWrapper = () => {
       studioHistory.undo();
       return;
     }
+    const cancel = getBlockCancelSource();
+    if (!cancel) return;
     lastBlockInsertRef.current = null;
     setBlockPending(false);
-    restoreLayoutRegions({ [insert.codeId]: insert.before });
+    if (cancel.restoreBefore) {
+      restoreLayoutRegions({ [insert.codeId]: insert.before });
+    } else if (cancel.source !== null) {
+      stageLayoutSourceUpdate(insert.codeId, cancel.source);
+    }
     refreshPreviewFrame();
   };
+  const blockPromptMessage = blockCancelAmbiguous
+    ? t("content.studioBlockCancelUnavailable")
+    : isBlockHidden
+    ? t("content.studioBlockNotShown")
+    : t("content.studioBlockAdded");
 
   const toConnectField = (field: any): ConnectField => ({
     name: field.name,
@@ -3540,7 +3592,7 @@ export const StudioWrapper = () => {
             data-cy="StudioBlockSaveSnackbar"
             open={isBlockPending}
             anchorOrigin={{ vertical: "top", horizontal: "center" }}
-            message={t("content.studioBlockAdded")}
+            message={blockPromptMessage}
             action={
               <>
                 <Button

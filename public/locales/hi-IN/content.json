@@ -665,6 +665,8 @@
   "studioAiPreviewUnavailable": "पूर्वावलोकन उपलब्ध नहीं है",
   "studioBackToElement": "एलिमेंट पर वापस जाएँ",
   "studioBlockAdded": "ब्लॉक जोड़ा गया। इसे रखने के लिए सहेजें, या हटाने के लिए रद्द करें।",
+  "studioBlockCancelUnavailable": "ब्लॉक जोड़ा गया। रद्द करना अब इसे आपके अन्य बदलावों से अलग नहीं कर सकता: इसे सहेजें, या सभी बदलाव छोड़ दें।",
+  "studioBlockNotShown": "ब्लॉक जोड़ा गया, लेकिन यह इस पेज पर नहीं दिख रहा है। देखने के लिए सहेजें, या हटाने के लिए रद्द करें।",
   "studioBlockPreviewRendering": "पूर्वावलोकन बन रहा है…",
   "studioBlockPreviewUnavailable": "पूर्वावलोकन उपलब्ध नहीं — यह ब्लॉक देखने के लिए सहेजें",
   "studioBlockVariantsEmpty": "कोई वेरिएंट नहीं",

@@ -665,6 +665,8 @@
   "studioAiPreviewUnavailable": "Preview unavailable",
   "studioBackToElement": "Back to Element",
   "studioBlockAdded": "Block added. Save to keep it, or cancel to remove it.",
+  "studioBlockCancelUnavailable": "Block added. Cancel can no longer tell it apart from your other edits: save it, or discard all changes.",
+  "studioBlockNotShown": "Block added, but it isn't shown on this page. Save to see it, or cancel to remove it.",
   "studioBlockPreviewRendering": "Rendering preview…",
   "studioBlockPreviewUnavailable": "Preview unavailable — save to see this block",
   "studioBlockVariantsEmpty": "No variants",

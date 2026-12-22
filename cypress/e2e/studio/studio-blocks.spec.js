@@ -693,6 +693,16 @@ describe("Studio Blocks", () => {
       "draggable"
     );
     cy.getBySelector("StudioBlockDropOverlay").should("not.exist");
+    // Nor can the AI be asked: a reply would stage over the block.
+    cy.getBySelector("StudioAIButton").click();
+    cy.get('[data-cy="AIDrawerComposer"] textarea')
+      .first()
+      .should("be.disabled")
+      .and(
+        "have.attr",
+        "placeholder",
+        "Save or cancel the dropped block to ask the AI"
+      );
   });
 
   it("cancels the dropped block without saving and takes it off the canvas", () => {
@@ -831,8 +841,16 @@ describe("Studio Blocks", () => {
       hostCommands("fillBlockPlaceholder").should("have.length", 1);
 
       // A fresh canvas, as after the side panel's item save: no placeholder,
-      // unlocked, and the block still staged.
-      bridgeReady(PREVIEW_CAPABILITIES);
+      // unlocked, and the block still staged. It is locked at once.
+      hostCommands("setPreviewLock")
+        .its("length")
+        .then((locksBefore) => {
+          bridgeReady(PREVIEW_CAPABILITIES);
+          hostCommands("setPreviewLock").should((cmds) => {
+            expect(cmds.length).to.be.at.least(locksBefore + 1);
+            expect(cmds[locksBefore]).to.include({ locked: true });
+          });
+        });
       cy.getBySelector("StudioBlockSaveSnackbar").should("be.visible");
       postBridgeMessage({
         type: "TEMPLATE_SOURCE_MAP",
@@ -879,5 +897,91 @@ describe("Studio Blocks", () => {
     cy.wait("@updateWebView")
       .its("request.body.code")
       .should("eq", `<div>One</div>\n${PARSLEY}\n<div>Two</div>`);
+  });
+
+  // Drops before Two, answers the placeholder, and reloads the canvas: the
+  // block still waits, and its step went with the history.
+  const dropThenReload = (source = LAYOUT_SOURCE) => {
+    readyWithSource();
+    if (source !== LAYOUT_SOURCE) {
+      postBridgeMessage({
+        type: "TEMPLATE_SOURCE_MAP",
+        templateSourceByCodeId: { [viewZUID]: source },
+      });
+    }
+    openVariants();
+    dropOnCanvas({ codeId: viewZUID, layoutId: "2", position: "before" });
+    answerPlaceholder(true);
+    bridgeReady(BLOCK_CAPABILITIES);
+  };
+
+  it("cancels only the block, keeping an edit made after the drop, once the history is gone", () => {
+    readyWithSource();
+    openVariants();
+    dropOnCanvas({ codeId: viewZUID, layoutId: "2", position: "before" });
+    answerPlaceholder(true);
+    postBridgeMessage({
+      type: "LAYOUT_CONTENT_UPDATE",
+      codeId: viewZUID,
+      layoutId: "1",
+      innerHtml: "One edited",
+    });
+    // Undoing the edit fails, which resets the history.
+    cy.window().then((win) => {
+      win.__failRestores = true;
+    });
+    cy.getBySelector("StudioUndoButton").click();
+    hostCommands("historyRestore").should("have.length", 1);
+    cy.window().then((win) => {
+      win.__failRestores = false;
+    });
+
+    cy.getBySelector("StudioBlockCancelButton").should("be.enabled").click();
+    cy.getBySelector("StudioBlockSaveSnackbar").should("not.exist");
+    savedLayoutCode().should("eq", "<div>One edited</div>\n<div>Two</div>");
+  });
+
+  it("keeps Cancel off and says why when the block cannot be told apart", () => {
+    // The same include already sits before Three, padded the same way.
+    dropThenReload(
+      `${LAYOUT_SOURCE}\n${PARSLEY}\n<div data-layout-id="3">Three</div>`
+    );
+    postBridgeMessage({
+      type: "LAYOUT_CONTENT_UPDATE",
+      codeId: viewZUID,
+      layoutId: "1",
+      innerHtml: "One edited",
+    });
+    cy.getBySelector("StudioBlockSaveSnackbar").should(
+      "contain",
+      "Cancel can no longer tell it apart"
+    );
+    cy.getBySelector("StudioBlockCancelButton").should("be.disabled");
+    cy.getBySelector("StudioBlockSaveButton").should("be.enabled");
+  });
+
+  it("says the block is not shown when a reloaded canvas will not place it", () => {
+    dropThenReload();
+    postBridgeMessage({
+      type: "TEMPLATE_SOURCE_MAP",
+      templateSourceByCodeId: { [viewZUID]: LAYOUT_SOURCE },
+    });
+    hostCommands("insertBlockPlaceholder")
+      .should("have.length", 2)
+      .its(1)
+      .then((cmd) =>
+        postBridgeMessage({
+          type: "BLOCK_PLACEHOLDER_RESULT",
+          placeholderId: cmd.placeholderId,
+          ok: false,
+        })
+      );
+    cy.getBySelector("StudioBlockSaveSnackbar").should(
+      "contain",
+      "isn't shown on this page"
+    );
+    expectPreviewLock(true);
+    // Still staged: the refusal of a second placement takes nothing back.
+    cy.getBySelector("StudioLayoutSaveBar").should("exist");
   });
 });

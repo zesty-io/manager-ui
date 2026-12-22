@@ -648,6 +648,8 @@
   "studioAiPreviewUnavailable": "预览不可用",
   "studioBackToElement": "返回元素",
   "studioBlockAdded": "已添加区块。保存以保留，或取消以移除。",
+  "studioBlockCancelUnavailable": "已添加区块。取消已无法将其与您的其他编辑区分开：请保存，或放弃所有更改。",
+  "studioBlockNotShown": "已添加区块，但未在此页面上显示。保存后即可查看，或取消以移除。",
   "studioBlockPreviewRendering": "正在生成预览…",
   "studioBlockPreviewUnavailable": "预览不可用 — 保存后即可查看此区块",
   "studioBlockVariantsEmpty": "没有变体",

@@ -682,6 +682,8 @@
   "studioAiPreviewUnavailable": "Vista previa no disponible",
   "studioBackToElement": "Volver al elemento",
   "studioBlockAdded": "Bloque añadido. Guarda para conservarlo o cancela para quitarlo.",
+  "studioBlockCancelUnavailable": "Bloque añadido. Cancelar ya no puede distinguirlo de tus otros cambios: guárdalo o descarta todos los cambios.",
+  "studioBlockNotShown": "Bloque añadido, pero no se muestra en esta página. Guarda para verlo o cancela para quitarlo.",
   "studioBlockPreviewRendering": "Generando vista previa…",
   "studioBlockPreviewUnavailable": "Vista previa no disponible — guarda para ver este bloque",
   "studioBlockVariantsEmpty": "Sin variantes",
