@@ -79,7 +79,7 @@ jobs:
           SPLIT: 4
           SPLIT_INDEX: ${{ matrix.split_index }}
           SPLIT_FILE: timings.json
-          SKIP_SPEC: "cypress/e2e/content/actions.spec.js,cypress/e2e/content/list.spec.js,cypress/e2e/content/redirects.spec.js,cypress/e2e/content/workflows.spec.js,cypress/e2e/settings/workflows.spec.js,cypress/e2e/seo/redirects/redirects.spec.js"
+          SKIP_SPEC: "cypress/e2e/content-editor/actions.spec.js,cypress/e2e/content-editor/list.spec.js,cypress/e2e/content-editor/redirects.spec.js,cypress/e2e/content-editor/workflows.spec.js,cypress/e2e/settings/workflows.spec.js,cypress/e2e/seo/redirects.spec.js"
       # Rename so artifacts from each runner have unique filenames and don't overwrite each other.
       - name: Rename Coverage Output
         if: ${{ success() }}
@@ -151,7 +151,7 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SPLIT: 1
           SPLIT_INDEX: 0
-          SPEC: "cypress/e2e/content/actions.spec.js,cypress/e2e/content/list.spec.js,cypress/e2e/content/redirects.spec.js,cypress/e2e/content/workflows.spec.js,cypress/e2e/settings/workflows.spec.js,cypress/e2e/seo/redirects/redirects.spec.js"
+          SPEC: "cypress/e2e/content-editor/actions.spec.js,cypress/e2e/content-editor/list.spec.js,cypress/e2e/content-editor/redirects.spec.js,cypress/e2e/content-editor/workflows.spec.js,cypress/e2e/settings/workflows.spec.js,cypress/e2e/seo/redirects.spec.js"
       - name: Rename Coverage Output
         if: ${{ success() }}
         run: |
