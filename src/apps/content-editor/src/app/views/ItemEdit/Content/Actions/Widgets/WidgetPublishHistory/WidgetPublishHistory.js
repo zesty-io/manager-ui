@@ -67,7 +67,6 @@ export default connect((state) => {
           title={t("content.itemEditPublishHistoryTitle")}
         ></CardHeader>
         <CardContent
-          className="setting-field audit-trail-content"
           sx={{
             p: 0,
             pt: 2,
