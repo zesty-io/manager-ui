@@ -20,14 +20,14 @@ const c = menuBarClasses;
 // replaced, so the Floater's own `:last-child` margin reset still wins.
 // Order matters: later rules of equal weight win.
 const barSx = {
-  m: "5px",
+  m: 0.625,
   display: "flex",
   alignItems: "baseline",
   flexWrap: "wrap",
 
   [`& :where(.${c.group})`]: {
-    mr: "5px",
-    mb: "5px",
+    mr: 0.625,
+    mb: 0.625,
   },
 
   [`& :where(.${c.button})`]: {
@@ -37,7 +37,8 @@ const barSx = {
     cursor: "pointer",
     color: "grey.500",
     borderRadius: 0,
-    p: "5px 10px",
+    py: 0.625,
+    px: 1.25,
     lineHeight: "21px",
   },
   [`& :where(.${c.button}):hover`]: {
@@ -62,7 +63,7 @@ const barSx = {
       bgcolor: "common.white",
       color: "grey.500",
       border: `1px solid ${theme.palette.grey[400]}`,
-      p: "2px",
+      p: 0.25,
       zIndex: 15,
       minWidth: "6em",
       fontSize: theme.typography.body1.fontSize,
@@ -71,7 +72,7 @@ const barSx = {
   [`& :where(.${c.dropdownControl})`]: {
     cursor: "pointer",
     position: "relative",
-    pr: "15px",
+    pr: 1.875,
   },
   [`& :where(.${c.dropdownControl}):after`]: {
     content: '""',

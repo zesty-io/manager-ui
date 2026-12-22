@@ -24,7 +24,7 @@ export function MarkdownEditor(props) {
         border: props.error
           ? `1px solid ${theme.palette.error.main}`
           : `4px solid ${theme.palette.grey[200]}`,
-        borderRadius: "4px",
+        borderRadius: 1,
         flex: 1,
         minHeight: props.compact ? "172px" : "800px",
         maxHeight: props.compact ? "172px" : "800px",

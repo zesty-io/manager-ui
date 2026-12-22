@@ -15,7 +15,7 @@ export const FieldTypeEditor = React.memo(function FieldTypeEditor(props) {
         sx={{
           bgcolor: "grey.100",
           border: `1px solid ${theme.palette.grey[100]}`,
-          borderRadius: "4px",
+          borderRadius: 1,
           display: "flex",
           ...(props.compact && { maxHeight: "172px", overflow: "auto" }),
         }}
