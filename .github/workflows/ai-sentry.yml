@@ -1,0 +1,54 @@
+# Runs the shared Sentry triage and auto-fix from zesty-io/ai-agents (see its README). Needs the org's reader App
+# (AI_AGENTS_APP_CLIENT_ID / AI_AGENTS_APP_PRIVATE_KEY), the two secrets below, and a v1 tag there.
+name: "AI: Sentry Triage & Auto-Fix"
+
+on:
+  issues:
+    types: [opened]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: "Issue to re-run (must still look Sentry-origin)"
+        required: true
+        type: number
+
+jobs:
+  sentry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: ai-sentry-${{ inputs.issue_number || github.event.issue.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: dev # the branch fix PRs target
+      - id: shared-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.AI_AGENTS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AI_AGENTS_APP_PRIVATE_KEY }}
+          owner: zesty-io
+          repositories: ai-agents
+          permission-contents: read
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: zesty-io/ai-agents
+          ref: v1
+          token: ${{ steps.shared-token.outputs.token }}
+          path: .ai-agents
+          persist-credentials: false
+      - uses: ./.ai-agents/actions/sentry-fix
+        with:
+          api_key: ${{ secrets.AI_API_KEY_SENTRY }}
+          sentry_auth_token: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          issue_number: ${{ inputs.issue_number || github.event.issue.number }}
+          base_branch: dev
+          classification_file: .github/claude/sentry-rca-classification.md
+          veto_paths: '^src/shell/(store/auth\.js|hooks/use-permissions\.js|index\.js|services/util\.js|webpack\.config\.js)$'
+          veto_content: LOADED_LOCAL_
+          reviewers: agalin920 geodem127 finnar-bin
