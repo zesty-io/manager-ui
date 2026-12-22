@@ -14,7 +14,11 @@ import { useDispatch, useSelector, useStore } from "react-redux";
 import { useTranslation } from "react-i18next";
 import { MemoryRouter, useHistory, useLocation } from "react-router";
 import { cloneDeep } from "lodash";
-import { AppState } from "shell/store/types";
+import type {
+  AppState,
+  SaveItemFailure,
+  SaveItemResult,
+} from "shell/store/types";
 import { useMultiPermission, usePermission } from "shell/hooks/use-permissions";
 import {
   fetchAllModelPublishings,
@@ -24,7 +28,7 @@ import {
 import { fetchModel } from "shell/store/models";
 import { fetchAuditTrailDrafting } from "shell/store/logs";
 import { notify } from "shell/store/notifications";
-import { notifyIfResponseFailed, notifyFailure } from "utility/request";
+import { notifyIfResponseFailed, notifyFailure } from "utility/requestResult";
 import { fetchFields } from "shell/store/fields";
 import { ContentInfo } from "../content-editor/src/app/views/ItemEdit/Content/Actions/Widgets/ContentInfo";
 import Editor from "../content-editor/src/app/components/Editor/Editor";
@@ -343,6 +347,8 @@ export const StudioWrapper = () => {
       tagName?: string;
       elementIndex?: number;
       newTag?: string;
+      // An element's whole replacement markup (updateElementMarkup).
+      markup?: string;
       booleanAttr?: boolean;
       // Which of the element's own text runs to write (updateElementText).
       textIndex?: number;
@@ -798,38 +804,42 @@ export const StudioWrapper = () => {
   // fieldErrors UI state and surfaces a notification. Shared by the single-item
   // save (handleSave) and the staged batch save (useStudioContentSave).
   const applyItemSaveErrors = useCallback(
-    (res: any, itemLabel: string, options?: { applyFieldErrors?: boolean }) => {
+    (
+      res: SaveItemFailure,
+      itemLabel: string,
+      options?: { applyFieldErrors?: boolean }
+    ) => {
       // `setFieldErrors` / `activeFields` are scoped to the selected item, so
       // callers batch-saving non-selected items pass applyFieldErrors: false to
       // get the toast without polluting the active item's field panel.
       const applyFieldErrors = options?.applyFieldErrors ?? true;
-      if (res?.err === "VALIDATION_ERROR") {
+      if (res.kind === "validation") {
         if (applyFieldErrors) {
           setFieldErrors((prev) => {
             const errors = cloneDeep(prev);
 
-            res?.missingRequired?.forEach((field: any) => {
+            res.fields.missingRequired?.forEach((field) => {
               errors[field.name] = {
                 ...(errors[field.name] ?? {}),
                 MISSING_REQUIRED: true,
               };
             });
 
-            res?.lackingCharLength?.forEach((field: any) => {
+            res.fields.lackingCharLength?.forEach((field) => {
               errors[field.name] = {
                 ...(errors[field.name] ?? {}),
                 LACKING_MINLENGTH: field.settings?.minCharLimit,
               };
             });
 
-            res?.regexPatternMismatch?.forEach((field: any) => {
+            res.fields.regexPatternMismatch?.forEach((field) => {
               errors[field.name] = {
                 ...(errors[field.name] ?? {}),
                 REGEX_PATTERN_MISMATCH: field.settings?.regexMatchErrorMessage,
               };
             });
 
-            res?.regexRestrictPatternMatch?.forEach((field: any) => {
+            res.fields.regexRestrictPatternMatch?.forEach((field) => {
               errors[field.name] = {
                 ...(errors[field.name] ?? {}),
                 REGEX_RESTRICT_PATTERN_MATCH:
@@ -837,7 +847,7 @@ export const StudioWrapper = () => {
               };
             });
 
-            res?.invalidRange?.forEach((field: any) => {
+            res.fields.invalidRange?.forEach((field) => {
               errors[field.name] = {
                 ...(errors[field.name] ?? {}),
                 INVALID_RANGE: t("content.valueMustBeBetween", {
@@ -847,7 +857,7 @@ export const StudioWrapper = () => {
               };
             });
 
-            res?.invalidBlockVariantValue?.forEach((field: any) => {
+            res.fields.invalidBlockVariantValue?.forEach((field) => {
               errors[field.name] = {
                 ...(errors[field.name] ?? {}),
                 INVALID_BLOCK_VARIANT: true,
@@ -867,7 +877,7 @@ export const StudioWrapper = () => {
         return;
       }
 
-      if (res?.status === 400) {
+      if (res.status === 400) {
         if (
           applyFieldErrors &&
           res.error?.toLowerCase()?.includes("data too long")
@@ -1139,6 +1149,7 @@ export const StudioWrapper = () => {
     handleLayoutElementAttrUpdate,
     handleLayoutTextUpdate,
     handleLayoutTagUpdate,
+    handleLayoutElementMarkupUpdate,
     readLinkWrapper,
     handleLayoutWrapInLink,
     handleLayoutUnwrapLink,
@@ -1674,10 +1685,9 @@ export const StudioWrapper = () => {
           itemZUID: selectedItemZUID,
           skipContentItemValidation: false,
         })
-      )) as any;
+      )) as unknown as SaveItemResult;
 
-      // Any 2xx is a successful save (saveItem resolves 201 on version create).
-      if (res?.status >= 200 && res?.status < 300) {
+      if (res.ok === true) {
         if (res.refetchFailure) {
           notifyFailure(
             dispatch,
@@ -2054,6 +2064,26 @@ export const StudioWrapper = () => {
       // for whether the template may be rewritten.
       if (!slot.layoutEditable) return;
 
+      // An inline <svg>'s Source replaces the element whole. It is never bound,
+      // so none of the connect/preview bookkeeping below applies: the canvas
+      // gets the markup as typed and the template write is debounced, the same
+      // split as an attribute.
+      if (slot.kind === "markup") {
+        // Written by layout id, so only an svg with its own (isSelf) is safe.
+        if (!patch.isSelf) return;
+        const { codeId, layoutId } = patch;
+        historyRef.current?.touch(`markup:${codeId}:${layoutId}`);
+        postCommandToBridge({
+          action: "updateElementMarkup",
+          layoutId,
+          markup: value,
+        });
+        schedulePatch(`${codeId}::${layoutId}::${slot.key}`, codeId, () =>
+          handleLayoutElementMarkupUpdate(codeId, layoutId, value)
+        );
+        return;
+      }
+
       // On connect this is the RESOLVED value to preview in the live DOM; on a
       // plain edit it's undefined (the value IS what's shown). Either way the
       // template saves `value`.
@@ -2156,8 +2186,10 @@ export const StudioWrapper = () => {
       dispatch,
       getContentItems,
       handleLayoutElementAttrUpdate,
+      handleLayoutElementMarkupUpdate,
       handleLayoutTextUpdate,
       modelZUIDByName,
+      postCommandToBridge,
       postSlotPreview,
       resolvePreviewValue,
       schedulePatch,
@@ -2174,6 +2206,8 @@ export const StudioWrapper = () => {
     (newTag: string) => {
       const patch = inspectorSelection?.layoutPatch;
       if (!patch || !patch.codeId || !patch.isSelf) return;
+      // Run debounced edits now, so they land on the pre-swap element.
+      flushPendingPatches();
       historyRef.current?.touch(`tag:${patch.codeId}:${patch.layoutId}`);
       postCommandToBridge({
         action: "updateElementTag",
@@ -2182,7 +2216,12 @@ export const StudioWrapper = () => {
       });
       handleLayoutTagUpdate(patch.codeId, patch.layoutId, newTag);
     },
-    [handleLayoutTagUpdate, postCommandToBridge, inspectorSelection]
+    [
+      flushPendingPatches,
+      handleLayoutTagUpdate,
+      postCommandToBridge,
+      inspectorSelection,
+    ]
   );
 
   // The element the Link controls act on, when the current selection has any.
@@ -2861,7 +2900,7 @@ export const StudioWrapper = () => {
                   try {
                     const res = await handleSave();
                     // false tells the header to drop a queued publish
-                    return !!res && !(res as any).error && !(res as any).err;
+                    return !!res && res.ok === true;
                   } catch {
                     return false;
                   }
