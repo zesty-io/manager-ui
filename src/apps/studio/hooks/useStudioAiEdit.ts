@@ -2,8 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDispatch, useStore } from "react-redux";
 import { notify } from "shell/store/notifications";
-import { FetchBaseQueryError } from "@reduxjs/toolkit/query";
-import { useRenderParsleyPreviewMutation } from "shell/services/mcp";
 import { WebView } from "shell/services/types";
 import { AppState } from "shell/store/types";
 import { useRegisterRef } from "../../../engine/useRegisterRef";
@@ -13,13 +11,8 @@ import {
   refRegistry,
 } from "../../../engine/refRegistry";
 import { endStudioChatSession } from "../components/StudioAIPanel";
+import { useStudioPvlRender } from "./useStudioPvlRender";
 
-// The load balancer in front of PVL answers 413 at 1 MiB. The margin covers
-// the multipart framing and the zuid field.
-const PVL_MAX_PARSLEY_BYTES = 1024 * 1024 - 1024;
-// A healthy render takes well under a second; {{this.autolayout()}} never
-// answers at all.
-const PVL_TIMEOUT_MS = 20000;
 // Session-wide, so ids stay unique across Studio remounts: StudioAIPanel
 // remembers which discard it last showed for the rest of the session.
 let discardSeq = 0;
@@ -37,12 +30,6 @@ const comparablePath = (path: string) => {
 // How long the canvas has to acknowledge a paint. A page without Studio's
 // bridge never answers.
 const PAINT_TIMEOUT_MS = 15000;
-
-const loadsExternalStylesheet = (source: string) =>
-  (source.match(/<link\b[^>]*>/gi) || []).some(
-    (tag) =>
-      /stylesheet/i.test(tag) && /\bhref\s*=\s*["']?(?:https?:)?\/\//i.test(tag)
-  );
 
 // Not page code: a bare ZUID, or plain text replacing a file with markup.
 const BARE_ZUID = /^\d+-[0-9a-f]+-[0-9a-z]+$/i;
@@ -170,7 +157,10 @@ export const useStudioAiEdit = ({
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const store = useStore();
-  const [renderParsleyPreview] = useRenderParsleyPreviewMutation();
+  const { checkParsley, renderParsley } = useStudioPvlRender({
+    randomHashID,
+    pageItemZUID,
+  });
   const [stagedCodeId, setStagedCodeId] = useState<string | null>(null);
   const stagedCodeIdRef = useRef<string | null>(null);
   const [preview, setPreviewState] = useState<StudioAiPreview | null>(null);
@@ -222,29 +212,6 @@ export const useStudioAiEdit = ({
     return readStagedLayoutSource(pageView.ZUID) ?? pageView.code ?? "";
   }, [pageView, readStagedLayoutSource]);
 
-  const describePreviewError = useCallback(
-    (error: unknown, source: string) => {
-      const status = (error as FetchBaseQueryError)?.status;
-      const seconds = PVL_TIMEOUT_MS / 1000;
-      if (status === "TIMEOUT_ERROR") {
-        return source.includes("autolayout(")
-          ? t("content.studioAiPreviewTimeoutAutolayout", {
-              seconds,
-              call: "{{this.autolayout()}}",
-            })
-          : t("content.studioAiPreviewTimeout", { seconds });
-      }
-      // Only a 200 carries CORS headers, so every error PVL answers (a Parsley
-      // 400, the edge's content-filter 403, the load balancer's 413) reaches
-      // the browser as a failed fetch with no status to read.
-      const failed = t("content.studioAiPreviewRejected");
-      return loadsExternalStylesheet(source)
-        ? `${failed} ${t("content.studioAiPreviewStylesheet")}`
-        : failed;
-    },
-    [t]
-  );
-
   const clearPendingPaint = useCallback(() => {
     const timer = pendingPaintRef.current?.timer;
     if (timer) clearTimeout(timer);
@@ -284,58 +251,21 @@ export const useStudioAiEdit = ({
       const request = ++previewRequestRef.current;
       clearPendingPaint();
       lastPaintRef.current = null;
-      // Multipart encoding sends every line ending as CRLF.
-      const bytes = new TextEncoder().encode(
-        view.replace(/\r\n|\r|\n/g, "\r\n")
-      ).length;
-      if (bytes > PVL_MAX_PARSLEY_BYTES) {
-        setPreview({
-          status: "error",
-          message: t("content.studioAiPreviewTooLarge"),
-        });
-        return;
-      }
-      // Without the instance's hash the request would go to the bare preview
-      // domain, carrying the user's token.
-      if (!randomHashID) {
-        setPreview({
-          status: "error",
-          message: t("content.studioAiPreviewNoInstance"),
-        });
+      const blocked = checkParsley(view);
+      if (blocked) {
+        setPreview({ status: "error", message: blocked });
         return;
       }
       setPreview({ status: "loading" });
-      let html: string;
-      try {
-        html = await renderParsleyPreview({
-          // Always https: the dev config's http:// preview host redirects, and
-          // a preflighted request cannot follow a redirect.
-          origin: `https://${randomHashID}${CONFIG.URL_PREVIEW}`,
-          parsley: view,
-          itemZUID: pageItemZUID,
-          timeout: PVL_TIMEOUT_MS,
-        }).unwrap();
-      } catch (error) {
-        if (request !== previewRequestRef.current) return;
-        setPreview({
-          status: "error",
-          message: describePreviewError(error, view),
-        });
+      const rendered = await renderParsley(view);
+      if (request !== previewRequestRef.current) return;
+      if ("error" in rendered) {
+        setPreview({ status: "error", message: rendered.error });
         return;
       }
-      if (request !== previewRequestRef.current) return;
-      paint(codeId, html);
+      paint(codeId, rendered.html);
     },
-    [
-      clearPendingPaint,
-      describePreviewError,
-      pageItemZUID,
-      paint,
-      randomHashID,
-      renderParsleyPreview,
-      setPreview,
-      t,
-    ]
+    [checkParsley, clearPendingPaint, paint, renderParsley, setPreview]
   );
 
   const handleCodeRegionReplaced = useCallback(

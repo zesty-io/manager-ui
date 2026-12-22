@@ -460,8 +460,9 @@ const CANNOT_HOLD_BLOCK = new Set([
   "H6",
 ]);
 
-// Whether a block include may be written beside this element. Shared by the
-// drop-target check and the write, so the write fails closed on its own.
+// Whether a block include may be written beside this element. The bridge only
+// offers targets that pass its own copy of this check; the write still fails
+// closed on its own.
 const canInsertBlockBeside = (leaf: HTMLElement): boolean => {
   const parent = leaf.parentElement;
   if (!parent || CANNOT_HOLD_BLOCK.has(parent.tagName)) return false;
@@ -1410,29 +1411,6 @@ export const useLayoutReorderState = ({
     [stageLayoutSourceUpdate]
   );
 
-  // Whether a block may be dropped beside an element. Called on every dragover,
-  // so each answer is kept until the template cache changes.
-  const blockInsertCache = useMemo(
-    () => new Map<string, boolean>(),
-    // The cache is a ref; its version counter is what invalidates this.
-    [templateSourceVersion]
-  );
-  const canInsertBlockAt = useCallback(
-    (codeId: string, layoutId: string): boolean => {
-      if (!codeId || !layoutId) return false;
-      const key = `${codeId}:${layoutId}`;
-      const known = blockInsertCache.get(key);
-      if (known !== undefined) return known;
-
-      const cached = templateSourceByCodeIdRef.current[codeId];
-      const found = cached ? resolveLayoutLeaf(cached, layoutId) : null;
-      const allowed = !!found && canInsertBlockBeside(found.leaf);
-      blockInsertCache.set(key, allowed);
-      return allowed;
-    },
-    [blockInsertCache]
-  );
-
   // Writes `parsley` as a text node beside the element, with a copy of the
   // element's own indentation, and reports whether it staged anything so the
   // caller posts the canvas placeholder only on success.
@@ -1634,7 +1612,6 @@ export const useLayoutReorderState = ({
     handleLayoutWrapInLink,
     handleLayoutUnwrapLink,
     handleLayoutLinkAttrUpdate,
-    canInsertBlockAt,
     handleLayoutInsertBlock,
     stageLayoutSourceUpdate,
     readStagedLayoutSource,

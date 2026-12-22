@@ -3,27 +3,11 @@ import { Box, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { StudioLayersTreeItem } from "./StudioLayersTreeItem";
 import { LayersFlatRow } from "../hooks/useStudioLayersTree";
-import {
-  BlockDropPosition,
-  LayersDropPosition,
-  LayersTreeNode,
-  StudioDraggingBlock,
-} from "../hooks/studioTypes";
+import { LayersDropPosition, LayersTreeNode } from "../hooks/studioTypes";
 
 // Mirrors the canvas drag behavior: the outer bands of a row mean
 // before/after, the middle means drop inside.
 const EDGE_RATIO = 0.35;
-
-const getDropPosition = (evt: DragEvent<HTMLElement>): LayersDropPosition => {
-  const rect = evt.currentTarget.getBoundingClientRect();
-  const topBand = rect.top + rect.height * EDGE_RATIO;
-  const bottomBand = rect.bottom - rect.height * EDGE_RATIO;
-  return evt.clientY < topBand
-    ? "before"
-    : evt.clientY > bottomBand
-    ? "after"
-    : "inside";
-};
 
 type StudioLayersPanelProps = {
   hasTree: boolean;
@@ -43,11 +27,6 @@ type StudioLayersPanelProps = {
   ) => void;
   // Blocks selection and drag while the canvas is not the live page.
   disabled?: boolean;
-  // A block dragged in from the Blocks panel. It lands before or after a row,
-  // never inside one.
-  draggingBlock?: StudioDraggingBlock | null;
-  canInsertBlock?: (targetId: string) => boolean;
-  onInsertBlock?: (targetId: string, position: BlockDropPosition) => void;
 };
 
 export const StudioLayersPanel = ({
@@ -59,9 +38,6 @@ export const StudioLayersPanel = ({
   canDrop,
   onDrop,
   disabled = false,
-  draggingBlock = null,
-  canInsertBlock,
-  onInsertBlock,
 }: StudioLayersPanelProps) => {
   const listRef = useRef<HTMLDivElement | null>(null);
   const dragSourceIdRef = useRef<string | null>(null);
@@ -80,11 +56,6 @@ export const StudioLayersPanel = ({
     rowEl?.scrollIntoView({ block: "nearest" });
   }, [selectedNodeId, flatRows]);
 
-  // A block drag ends in the Blocks panel, so no row hears its dragend.
-  useEffect(() => {
-    if (!draggingBlock) setDropIntent(null);
-  }, [draggingBlock]);
-
   const handleRowDragStart = useCallback(
     (nodeId: string, evt: DragEvent<HTMLElement>) => {
       dragSourceIdRef.current = nodeId;
@@ -99,27 +70,18 @@ export const StudioLayersPanel = ({
 
   const handleRowDragOver = useCallback(
     (nodeId: string, evt: DragEvent<HTMLElement>) => {
-      if (draggingBlock) {
-        const position = getDropPosition(evt);
-        if (position === "inside" || !canInsertBlock?.(nodeId)) {
-          setDropIntent((prev) => (prev?.targetId === nodeId ? null : prev));
-          return;
-        }
-        evt.preventDefault();
-        evt.stopPropagation();
-        evt.dataTransfer.dropEffect = "copy";
-        setDropIntent((prev) =>
-          prev?.targetId === nodeId && prev.position === position
-            ? prev
-            : { targetId: nodeId, position }
-        );
-        return;
-      }
-
       const sourceId = dragSourceIdRef.current;
       if (!sourceId) return;
 
-      const position = getDropPosition(evt);
+      const rect = evt.currentTarget.getBoundingClientRect();
+      const topBand = rect.top + rect.height * EDGE_RATIO;
+      const bottomBand = rect.bottom - rect.height * EDGE_RATIO;
+      const position: LayersDropPosition =
+        evt.clientY < topBand
+          ? "before"
+          : evt.clientY > bottomBand
+          ? "after"
+          : "inside";
 
       if (!canDrop(sourceId, nodeId, position)) {
         setDropIntent((prev) => (prev?.targetId === nodeId ? null : prev));
@@ -134,7 +96,7 @@ export const StudioLayersPanel = ({
           : { targetId: nodeId, position }
       );
     },
-    [canDrop, canInsertBlock, draggingBlock]
+    [canDrop]
   );
 
   const handleRowDragLeave = useCallback(
@@ -150,28 +112,26 @@ export const StudioLayersPanel = ({
 
   const handleRowDrop = useCallback(
     (nodeId: string, evt: DragEvent<HTMLElement>) => {
-      if (draggingBlock) {
-        setDropIntent(null);
-        const position = getDropPosition(evt);
-        if (position === "inside" || !canInsertBlock?.(nodeId)) return;
-        evt.preventDefault();
-        evt.stopPropagation();
-        onInsertBlock?.(nodeId, position);
-        return;
-      }
-
       const sourceId = dragSourceIdRef.current;
       dragSourceIdRef.current = null;
       setDropIntent(null);
       if (!sourceId) return;
 
-      const position = getDropPosition(evt);
+      const rect = evt.currentTarget.getBoundingClientRect();
+      const topBand = rect.top + rect.height * EDGE_RATIO;
+      const bottomBand = rect.bottom - rect.height * EDGE_RATIO;
+      const position: LayersDropPosition =
+        evt.clientY < topBand
+          ? "before"
+          : evt.clientY > bottomBand
+          ? "after"
+          : "inside";
 
       if (!canDrop(sourceId, nodeId, position)) return;
       evt.preventDefault();
       onDrop(sourceId, nodeId, position);
     },
-    [canDrop, canInsertBlock, draggingBlock, onDrop, onInsertBlock]
+    [canDrop, onDrop]
   );
 
   const handleRowDragEnd = useCallback(() => {

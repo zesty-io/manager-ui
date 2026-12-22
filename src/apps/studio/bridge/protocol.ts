@@ -137,7 +137,15 @@ export type HostCommand =
       placeholderId: string;
       blockName: string;
       variantName: string;
-    } & LayoutTarget);
+    } & LayoutTarget)
+  // A dropped block's PVL render, shown inside its placeholder until Save or
+  // Cancel; answered by BLOCK_PLACEHOLDER_FILLED.
+  | {
+      action: "fillBlockPlaceholder";
+      placeholderId: string;
+      html: string;
+      requestId: number;
+    };
 
 export type BridgeLocation = {
   path: string;
@@ -270,6 +278,14 @@ export type BridgeMessage =
   | { type: "BLOCK_DROP_TARGET"; target: BlockDropTarget | null }
   // Answers each insertBlockPlaceholder; ok is false when it was refused.
   | { type: "BLOCK_PLACEHOLDER_RESULT"; placeholderId: string; ok: boolean }
+  // Answers fillBlockPlaceholder; ok is false when no such placeholder is on
+  // the canvas.
+  | {
+      type: "BLOCK_PLACEHOLDER_FILLED";
+      requestId?: number;
+      placeholderId: string;
+      ok: boolean;
+    }
   | {
       type: "HISTORY_RESTORED";
       stepId: number;

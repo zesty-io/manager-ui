@@ -88,7 +88,48 @@ type Args = {
   onBlockDropTarget?: (target: BlockDropTarget | null) => void;
   /** The bridge's answer to insertBlockPlaceholder. */
   onBlockPlaceholderResult?: (placeholderId: string, ok: boolean) => void;
+  /** The bridge's answer to fillBlockPlaceholder. */
+  onBlockPlaceholderFilled?: (msg: {
+    requestId?: number;
+    placeholderId: string;
+    ok: boolean;
+  }) => void;
 };
+
+// Text as a quoted CSS string, for `content` and attribute selectors.
+const cssString = (text: string) =>
+  `"${text
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/\n/g, "\\A ")}"`;
+
+// The placeholder's labels and the state of its preview: rendering while the
+// host asks PVL, unavailable where it cannot render (no bridge support, or
+// PVL failed: see blockPreviewUnavailableCss). A rendered placeholder shows
+// only the block; its pseudo-elements would still draw under
+// `display: contents`.
+const blockPlaceholderLabelCss = (status: string) => `
+  studio-block-placeholder::after {
+    content: attr(data-variant-name) "\\A" ${cssString(status)};
+    white-space: pre-line;
+  }
+  studio-block-placeholder[data-studio-rendered]::before,
+  studio-block-placeholder[data-studio-rendered]::after {
+    content: none;
+  }
+`;
+
+// Marks one placeholder's preview as unavailable, for a render that failed.
+export const blockPreviewUnavailableCss = (
+  placeholderId: string,
+  message: string
+) => `
+  studio-block-placeholder[data-studio-placeholder-id=${cssString(
+    placeholderId
+  )}]:not([data-studio-rendered])::after {
+    content: attr(data-variant-name) "\\A" ${cssString(message)};
+  }
+`;
 
 // A BLOCK_DROP_TARGET target, or null when it is absent or malformed.
 const readBlockDropTarget = (target: any): BlockDropTarget | null =>
@@ -146,6 +187,7 @@ export const useStudioBridge = ({
   onHistoryRestored,
   onBlockDropTarget,
   onBlockPlaceholderResult,
+  onBlockPlaceholderFilled,
 }: Args) => {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -251,7 +293,13 @@ export const useStudioBridge = ({
     (path?: string, capabilities?: string[]) => {
       postCommandToBridge({
         action: "injectCss",
-        css: bridgeInjectedCss,
+        css:
+          bridgeInjectedCss +
+          blockPlaceholderLabelCss(
+            capabilities?.includes("blockPreview")
+              ? t("content.studioBlockPreviewRendering")
+              : t("content.studioBlockPreviewUnavailable")
+          ),
       });
       syncBridgeInteractionMode(interactionMode);
       postCommandToBridge({ action: "requestLayersTree" });
@@ -263,6 +311,7 @@ export const useStudioBridge = ({
       onBridgeReady,
       postCommandToBridge,
       syncBridgeInteractionMode,
+      t,
     ]
   );
 
@@ -458,6 +507,18 @@ export const useStudioBridge = ({
         return;
       }
 
+      if (msg.type === "BLOCK_PLACEHOLDER_FILLED") {
+        if (typeof msg.placeholderId === "string") {
+          onBlockPlaceholderFilled?.({
+            requestId:
+              typeof msg.requestId === "number" ? msg.requestId : undefined,
+            placeholderId: msg.placeholderId,
+            ok: msg.ok === true,
+          });
+        }
+        return;
+      }
+
       if (msg.type === "TEMPLATE_SOURCE_MAP") {
         handleTemplateSourceMap(msg);
         return;
@@ -581,6 +642,7 @@ export const useStudioBridge = ({
     onHistoryRestored,
     onBlockDropTarget,
     onBlockPlaceholderResult,
+    onBlockPlaceholderFilled,
     onStaticEditImage,
     canvasLockedRef,
     t,

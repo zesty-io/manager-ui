@@ -1,14 +1,6 @@
 import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded";
 import ChevronRightRounded from "@mui/icons-material/ChevronRightRounded";
-import CloseRounded from "@mui/icons-material/CloseRounded";
-import {
-  Box,
-  Drawer,
-  IconButton,
-  Skeleton,
-  Stack,
-  Typography,
-} from "@mui/material";
+import { Box, IconButton, Skeleton, Stack, Typography } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import { DragEvent, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -21,8 +13,9 @@ import blockPlaceholder from "../../../../public/images/blockPlaceholder.png";
 import { StudioDraggingBlock } from "../hooks/studioTypes";
 
 type StudioBlocksPanelProps = {
-  drawerWidth: number;
-  onClose: () => void;
+  // No variant can be dragged: a dropped block is still waiting for Save or
+  // Cancel, or the canvas cannot take a drop.
+  dragDisabled?: boolean;
   onVariantDragStart: (block: StudioDraggingBlock) => void;
   onVariantDragEnd: () => void;
 };
@@ -58,7 +51,7 @@ const BlockRow = ({
     px={1.5}
     borderRadius={1}
     sx={(theme) => ({
-      cursor: onDragStart ? "grab" : "pointer",
+      cursor: onDragStart ? "grab" : onClick ? "pointer" : "default",
       "&:hover": {
         bgcolor: alpha(theme.palette.primary.main, 0.04),
         "& .StudioBlockRowLabel": { color: "primary.main" },
@@ -102,12 +95,11 @@ const RowsLoading = () => (
   </Stack>
 );
 
-// The Blocks panel: the instance's block models, then one model's variants.
-// A variant row is a drag source only; dropping it on the canvas or the
-// Layers panel is handled by StudioWrapper.
+// The left pane's Blocks tab: the instance's block models, then one model's
+// variants. A variant row is a drag source only; dropping it on the canvas is
+// handled by StudioWrapper.
 export const StudioBlocksPanel = ({
-  drawerWidth,
-  onClose,
+  dragDisabled = false,
   onVariantDragStart,
   onVariantDragEnd,
 }: StudioBlocksPanelProps) => {
@@ -193,64 +185,54 @@ export const StudioBlocksPanel = ({
         dataCy="StudioBlockVariantRow"
         label={variantLabel(variant)}
         thumbnail={(variant.data?.og_image as string) || blockPlaceholder}
-        onDragStart={(evt) => handleVariantDragStart(variant, evt)}
-        onDragEnd={onVariantDragEnd}
+        onDragStart={
+          dragDisabled
+            ? undefined
+            : (evt) => handleVariantDragStart(variant, evt)
+        }
+        onDragEnd={dragDisabled ? undefined : onVariantDragEnd}
       />
     ));
   };
 
   return (
-    <Drawer
+    <Box
       data-cy="StudioBlocksPanel"
-      variant="permanent"
-      anchor="right"
-      PaperProps={{
-        sx: {
-          overflow: "hidden",
-          position: "relative",
-          width: drawerWidth,
-          boxSizing: "border-box",
-          borderLeft: (theme) => `1px solid ${theme.palette.border}`,
-          backgroundColor: (theme) => theme.palette.grey[50],
-        },
-      }}
+      width="100%"
+      flex={1}
+      minHeight={0}
+      display="flex"
+      flexDirection="column"
+      gap={1.5}
+      p={1.5}
+      sx={{ bgcolor: "background.paper" }}
     >
-      <Box height="100%" display="flex" flexDirection="column" p={3} gap={3}>
-        <Stack direction="row" alignItems="center" spacing={1} minHeight={36}>
-          {selectedBlock ? (
-            <IconButton
-              data-cy="StudioBlocksBack"
-              aria-label={t("content.studioBlocksBackAriaLabel")}
-              onClick={() => setSelectedBlock(null)}
-              size="small"
-            >
-              <ArrowBackRounded />
-            </IconButton>
-          ) : null}
-          <Typography
-            data-cy="StudioBlocksPanelTitle"
-            variant="subtitle1"
-            fontWeight="600"
-            noWrap
-            flex={1}
-            minWidth={0}
-          >
-            {selectedBlock
-              ? selectedBlock.label || selectedBlock.name
-              : t("content.studioBlocksPanelTitle")}
-          </Typography>
+      <Stack direction="row" alignItems="center" spacing={1} minHeight={36}>
+        {selectedBlock ? (
           <IconButton
-            data-cy="StudioBlocksPanelClose"
-            aria-label={t("content.studioBlocksPanelCloseAriaLabel")}
-            onClick={onClose}
+            data-cy="StudioBlocksBack"
+            aria-label={t("content.studioBlocksBackAriaLabel")}
+            onClick={() => setSelectedBlock(null)}
             size="small"
           >
-            <CloseRounded />
+            <ArrowBackRounded />
           </IconButton>
-        </Stack>
-        <Box flex={1} minHeight={0} sx={{ overflowY: "auto" }}>
-          {renderBody()}
-        </Box>
+        ) : null}
+        <Typography
+          data-cy="StudioBlocksPanelTitle"
+          variant="subtitle1"
+          fontWeight="600"
+          noWrap
+          flex={1}
+          minWidth={0}
+        >
+          {selectedBlock
+            ? selectedBlock.label || selectedBlock.name
+            : t("content.studioBlocksPanelTitle")}
+        </Typography>
+      </Stack>
+      <Box flex={1} minHeight={0} sx={{ overflowY: "auto" }}>
+        {renderBody()}
       </Box>
       <Box
         ref={dragChipRef}
@@ -271,6 +253,6 @@ export const StudioBlocksPanel = ({
           pointerEvents: "none",
         }}
       />
-    </Drawer>
+    </Box>
   );
 };

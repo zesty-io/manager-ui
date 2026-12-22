@@ -747,6 +747,14 @@ export const useStudioHistory = (args: Args) => {
     [bump, closeStep]
   );
 
+  // Whether the next undo takes back exactly this step: it is the newest
+  // step not yet undone, and no newer edit is still open on top of it.
+  const isNextUndo = useCallback((stepId: number): boolean => {
+    const open = openRef.current;
+    if (open && hasEntries(open)) return false;
+    return stepsRef.current[pointerRef.current - 1]?.id === stepId;
+  }, []);
+
   // A save that does not reload the canvas leaves pointer 0 behind the
   // stored state.
   const markBaseUnsaved = useCallback(() => {
@@ -808,6 +816,7 @@ export const useStudioHistory = (args: Args) => {
     canRevertToBase,
     revertToBase,
     discardTopStep,
+    isNextUndo,
   };
 };
 

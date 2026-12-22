@@ -3,8 +3,9 @@
 // The canvas is served by an intercept that echoes every host command back
 // to the parent, so the commands Studio sends are read from there; the
 // bridge's replies are posted from the parent, as the other studio specs do.
-// Block models and variants are stubbed, and every view PUT is answered here,
-// so nothing is written to the instance.
+// Block models and variants are stubbed, PVL's render of a dropped block is
+// stubbed, and every view PUT is answered here, so nothing is written to the
+// instance.
 import { v4 as uuidv4 } from "uuid";
 
 describe("Studio Blocks", () => {
@@ -16,6 +17,9 @@ describe("Studio Blocks", () => {
   const PARSLEY = `{{ block('/-/block/${BLOCK_NAME}.html?variant=${VARIANT_ZUID}') }}`;
   const LAYOUT_SOURCE =
     '<div data-layout-id="1">One</div>\n<div data-layout-id="2">Two</div>';
+  const RENDERED_BLOCK = '<section class="e2e-block">Rendered block</section>';
+  const BLOCK_CAPABILITIES = ["history", "blockInsert"];
+  const PREVIEW_CAPABILITIES = ["history", "blockInsert", "blockPreview"];
 
   let studioPath = "/";
   let modelZUID = "";
@@ -84,6 +88,28 @@ describe("Studio Blocks", () => {
         },
       }
     );
+  };
+
+  // PVL's render of the dropped block. The preflight is stubbed too, so the
+  // spec does not depend on how the preview host answers CORS.
+  const PVL = /\/-\/pvl\//;
+  const stubPvl = (response) => {
+    cy.intercept({ method: "OPTIONS", url: PVL }, (req) =>
+      req.reply({
+        statusCode: 204,
+        headers: {
+          "access-control-allow-origin": "*",
+          "access-control-allow-methods": "POST, GET, OPTIONS",
+          "access-control-allow-headers": "authorization",
+        },
+      })
+    ).as("pvlPreflight");
+    cy.intercept({ method: "POST", url: PVL }, (req) =>
+      req.reply({
+        headers: { "access-control-allow-origin": "*" },
+        ...response,
+      })
+    ).as("pvl");
   };
 
   const HOST_COMMAND = "E2E_HOST_COMMAND";
@@ -195,16 +221,17 @@ describe("Studio Blocks", () => {
     },
   ];
 
-  const readyWithSource = () => {
-    bridgeReady(["history", "blockInsert"]);
+  const readyWithSource = (capabilities = BLOCK_CAPABILITIES) => {
+    bridgeReady(capabilities);
     postBridgeMessage({
       type: "TEMPLATE_SOURCE_MAP",
       templateSourceByCodeId: { [viewZUID]: LAYOUT_SOURCE },
     });
   };
 
-  const openVariants = () => {
-    cy.getBySelector("StudioBlocksButton").click();
+  // Through the left pane's Blocks tab, or the header's Blocks button.
+  const openVariants = (via = "StudioLeftPaneTab-blocks") => {
+    cy.getBySelector(via).click();
     cy.getBySelector("StudioBlocksPanel").should("exist");
     cy.contains('[data-cy="StudioBlockRow"]', BLOCK_LABEL).click();
     cy.getBySelector("StudioBlocksPanelTitle").should("have.text", BLOCK_LABEL);
@@ -246,6 +273,30 @@ describe("Studio Blocks", () => {
     const dataTransfer = startBlockDrag();
     hoverCanvas(dataTransfer, target);
     endBlockDrag(dataTransfer);
+  };
+
+  // The bridge's answer to the one placeholder posted; yields that command.
+  const answerPlaceholder = (ok) =>
+    hostCommands("insertBlockPlaceholder")
+      .should("have.length", 1)
+      .its(0)
+      .then((cmd) =>
+        postBridgeMessage({
+          type: "BLOCK_PLACEHOLDER_RESULT",
+          placeholderId: cmd.placeholderId,
+          ok,
+        }).then(() => cmd)
+      );
+
+  // The last setPreviewLock posted, retried until it matches.
+  const expectPreviewLock = (locked) =>
+    hostCommands("setPreviewLock").should((cmds) => {
+      expect(cmds[cmds.length - 1]).to.include({ locked });
+    });
+
+  const showLayers = () => {
+    cy.getBySelector("StudioLeftPaneTab-layers").click();
+    cy.getBySelector("StudioLayersPanel").should("exist");
   };
 
   // Drags one Layers row onto another's lower edge.
@@ -315,16 +366,30 @@ describe("Studio Blocks", () => {
   });
 
   it("lists block models, then a block's variants, and goes back", () => {
-    bridgeReady(["history", "blockInsert"]);
-    openVariants();
+    bridgeReady(BLOCK_CAPABILITIES);
+    openVariants("StudioBlocksButton");
     cy.getBySelector("StudioBlockVariantRow").should("contain", VARIANT_LABEL);
 
     cy.getBySelector("StudioBlocksBack").click();
     cy.getBySelector("StudioBlockVariantRow").should("not.exist");
     cy.contains('[data-cy="StudioBlockRow"]', BLOCK_LABEL).should("exist");
 
-    cy.getBySelector("StudioBlocksPanelClose").click();
+    // The tabs and the header button switch the left pane.
+    cy.getBySelector("StudioLeftPaneTab-layers").click();
     cy.getBySelector("StudioBlocksPanel").should("not.exist");
+    cy.getBySelector("StudioLayersPanel").should("exist");
+    cy.getBySelector("StudioBlocksButton")
+      .should("have.attr", "aria-pressed", "false")
+      .click();
+    cy.getBySelector("StudioBlocksPanel").should("exist");
+    cy.getBySelector("StudioBlocksButton")
+      .should("have.attr", "aria-pressed", "true")
+      .click();
+    cy.getBySelector("StudioLayersPanel").should("exist");
+
+    // Not in content mode: no tabs, Layers only.
+    cy.getBySelector("StudioModeToggleOption-content").click();
+    cy.getBySelector("StudioLeftPaneTab-blocks").should("not.exist");
   });
 
   it("drops a variant on the canvas and saves its block include beside the target", () => {
@@ -346,6 +411,7 @@ describe("Studio Blocks", () => {
         expect(cmd.placeholderId).to.be.a("string").and.not.be.empty;
       });
     cy.getBySelector("StudioBlockSaveSnackbar").should("be.visible");
+    cy.getBySelector("StudioBlockCancelButton").should("be.visible");
 
     interceptViewSave();
     cy.getBySelector("StudioBlockSaveButton").click();
@@ -416,45 +482,23 @@ describe("Studio Blocks", () => {
     );
   });
 
-  it("drops a variant on a Layers row", () => {
-    readyWithSource();
-    postBridgeMessage({ type: "LAYERS_TREE", tree: LAYERS_TREE() });
-    openVariants();
-
-    const dataTransfer = new DataTransfer();
-    const row = `[data-cy="StudioLayersRow"][data-node-id="${viewZUID}:1"]`;
-    cy.getBySelector("StudioBlockVariantRow").trigger("dragstart", {
-      dataTransfer,
-    });
-    cy.get(row).trigger("dragover", "top", { dataTransfer });
-    cy.get(row).trigger("drop", "top", { dataTransfer });
-    cy.getBySelector("StudioBlockVariantRow").trigger("dragend", {
-      dataTransfer,
-    });
-
-    hostCommands("insertBlockPlaceholder")
-      .should("have.length", 1)
-      .its(0)
-      .should("include", { layoutId: "1", position: "before" });
-    // Nothing in front of the element, so the include gets its own line.
-    savedLayoutCode().should(
-      "eq",
-      `${PARSLEY}\n<div>One</div>\n<div>Two</div>`
-    );
-  });
-
-  it("undoes and redoes the insert", () => {
+  it("undoes and redoes the insert, and its lock and prompt with it", () => {
     readyWithSource();
     openVariants();
     dropOnCanvas({ codeId: viewZUID, layoutId: "2", position: "after" });
+    answerPlaceholder(true);
     cy.getBySelector("StudioLayoutSaveBar").should("exist");
+    expectPreviewLock(true);
 
     cy.getBySelector("StudioUndoButton").click();
     cy.getBySelector("StudioLayoutSaveBar").should("not.exist");
     cy.getBySelector("StudioBlockSaveSnackbar").should("not.exist");
+    expectPreviewLock(false);
 
     cy.getBySelector("StudioRedoButton").click();
     cy.getBySelector("StudioLayoutSaveBar").should("exist");
+    cy.getBySelector("StudioBlockSaveSnackbar").should("be.visible");
+    expectPreviewLock(true);
     // The include copies the indentation in front of the element it follows.
     savedLayoutCode().should(
       "eq",
@@ -534,7 +578,7 @@ describe("Studio Blocks", () => {
     );
   });
 
-  it("refuses to reorder a region holding an unsaved block", () => {
+  it("locks the Layers panel while a dropped block waits, and Cancel releases it", () => {
     readyWithSource();
     postBridgeMessage({ type: "LAYERS_TREE", tree: LAYERS_TREE() });
     // Allowed before the insert.
@@ -543,37 +587,22 @@ describe("Studio Blocks", () => {
 
     openVariants();
     dropOnCanvas({ codeId: viewZUID, layoutId: "2", position: "before" });
-    hostCommands("insertBlockPlaceholder").should("have.length", 1);
-
-    dragLayersRow("1", "2");
-    hostCommands("moveLayoutElement").should("have.length", 1);
-    savedLayoutCode().should(
-      "eq",
-      `<div>One</div>\n${PARSLEY}\n<div>Two</div>`
+    answerPlaceholder(true);
+    showLayers();
+    cy.getBySelector("StudioLayersPanel").should(
+      "have.attr",
+      "aria-disabled",
+      "true"
     );
-  });
 
-  it("releases the reorder lock on undo and takes it again on redo", () => {
-    readyWithSource();
-    postBridgeMessage({ type: "LAYERS_TREE", tree: LAYERS_TREE() });
-    openVariants();
-    dropOnCanvas({ codeId: viewZUID, layoutId: "2", position: "after" });
-    hostCommands("insertBlockPlaceholder").should("have.length", 1);
-
-    cy.getBySelector("StudioUndoButton").click();
-    cy.getBySelector("StudioLayoutSaveBar").should("not.exist");
-    // Checking a drop while the insert is undone must not forget it.
-    hoverLayersRow("1", "2");
-
-    cy.getBySelector("StudioRedoButton").click();
-    cy.getBySelector("StudioLayoutSaveBar").should("exist");
+    cy.getBySelector("StudioBlockCancelButton").click();
+    cy.getBySelector("StudioBlockSaveSnackbar").should("not.exist");
+    cy.getBySelector("StudioLayersPanel").should(
+      "not.have.attr",
+      "aria-disabled"
+    );
     dragLayersRow("1", "2");
-    hostCommands("moveLayoutElement").should("have.length", 0);
-
-    cy.getBySelector("StudioUndoButton").click();
-    cy.getBySelector("StudioLayoutSaveBar").should("not.exist");
-    dragLayersRow("1", "2");
-    hostCommands("moveLayoutElement").should("have.length", 1);
+    hostCommands("moveLayoutElement").should("have.length", 2);
   });
 
   it("releases the reorder lock once the insert is saved", () => {
@@ -593,7 +622,7 @@ describe("Studio Blocks", () => {
     cy.get("@canvasLoads").then((before) => {
       cy.get("@echoCanvas.all").should("have.length", before + 1);
     });
-    bridgeReady(["history", "blockInsert"]);
+    bridgeReady(BLOCK_CAPABILITIES);
     postBridgeMessage({
       type: "TEMPLATE_SOURCE_MAP",
       templateSourceByCodeId: { [viewZUID]: `${LAYOUT_SOURCE}\n${PARSLEY}` },
@@ -608,6 +637,7 @@ describe("Studio Blocks", () => {
       innerHtml: "One edited",
     });
     cy.getBySelector("StudioLayoutSaveBar").should("exist");
+    showLayers();
     cy.get(`[data-cy="StudioLayersRow"][data-node-id="${viewZUID}:1"]`).should(
       "have.attr",
       "draggable",
@@ -615,5 +645,114 @@ describe("Studio Blocks", () => {
     );
     dragLayersRow("1", "2");
     hostCommands("moveLayoutElement").should("have.length", 1);
+  });
+
+  it("renders the dropped block with PVL into its placeholder behind Save and Cancel", () => {
+    stubPvl({ statusCode: 200, body: RENDERED_BLOCK });
+    readyWithSource(PREVIEW_CAPABILITIES);
+    hostCommands("injectCss").should((cmds) => {
+      expect(cmds.some((cmd) => cmd.css.includes("Rendering preview"))).to.eq(
+        true
+      );
+    });
+    openVariants();
+    dropOnCanvas({ codeId: viewZUID, layoutId: "2", position: "before" });
+    cy.getBySelector("StudioBlockSaveSnackbar").should("be.visible");
+    cy.getBySelector("StudioBlockSaveButton").should("be.visible");
+    cy.getBySelector("StudioBlockCancelButton").should("be.enabled");
+
+    answerPlaceholder(true).then((placeholder) => {
+      expectPreviewLock(true);
+      cy.wait("@pvl").then(({ request }) => {
+        expect(request.url).to.match(
+          /^https:\/\/[^/]+\/-\/pvl\/\?studio=bridge$/
+        );
+        expect(request.body).to.contain('name="parsley"');
+        expect(request.body).to.contain(PARSLEY);
+        expect(request.body).to.contain('name="zuid"');
+        expect(request.body).to.contain(seededPage.meta.ZUID);
+      });
+      hostCommands("fillBlockPlaceholder")
+        .should("have.length", 1)
+        .its(0)
+        .should((fill) => {
+          expect(fill).to.include({
+            placeholderId: placeholder.placeholderId,
+            html: RENDERED_BLOCK,
+          });
+          expect(fill.requestId).to.be.a("number");
+        });
+    });
+    // One block at a time: the next waits for Save or Cancel.
+    cy.getBySelector("StudioBlockVariantRow").should(
+      "not.have.attr",
+      "draggable"
+    );
+    cy.getBySelector("StudioBlockDropOverlay").should("not.exist");
+  });
+
+  it("cancels the dropped block without saving and takes it off the canvas", () => {
+    stubPvl({ statusCode: 200, body: RENDERED_BLOCK });
+    interceptViewSave();
+    readyWithSource(PREVIEW_CAPABILITIES);
+    openVariants();
+    dropOnCanvas({ codeId: viewZUID, layoutId: "2", position: "before" });
+    answerPlaceholder(true);
+    hostCommands("fillBlockPlaceholder").should("have.length", 1);
+
+    cy.getBySelector("StudioBlockCancelButton").click();
+    // The block's step is undone: the canvas restores the region without the
+    // placeholder, and the lock goes.
+    hostCommands("historyRestore")
+      .should("have.length", 1)
+      .its(0)
+      .should("include", { direction: "undo" });
+    cy.getBySelector("StudioBlockSaveSnackbar").should("not.exist");
+    cy.getBySelector("StudioLayoutSaveBar").should("not.exist");
+    expectPreviewLock(false);
+    cy.getBySelector("StudioBlockVariantRow").should(
+      "have.attr",
+      "draggable",
+      "true"
+    );
+    cy.get("@updateWebView.all").should("have.length", 0);
+  });
+
+  it("saves the dropped block from the prompt", () => {
+    stubPvl({ statusCode: 200, body: RENDERED_BLOCK });
+    readyWithSource(PREVIEW_CAPABILITIES);
+    openVariants();
+    dropOnCanvas({ codeId: viewZUID, layoutId: "1", position: "after" });
+    answerPlaceholder(true);
+    hostCommands("fillBlockPlaceholder").should("have.length", 1);
+
+    interceptViewSave();
+    cy.getBySelector("StudioBlockSaveButton").click();
+    cy.wait("@updateWebView")
+      .its("request.body.code")
+      .should("eq", `<div>One</div>\n${PARSLEY}\n<div>Two</div>`);
+    cy.getBySelector("StudioBlockSaveSnackbar").should("not.exist");
+  });
+
+  it("says the preview is unavailable when PVL cannot render the block", () => {
+    stubPvl({ statusCode: 400, body: "Parsley error" });
+    readyWithSource(PREVIEW_CAPABILITIES);
+    openVariants();
+    dropOnCanvas({ codeId: viewZUID, layoutId: "2", position: "before" });
+    answerPlaceholder(true).then((placeholder) => {
+      cy.wait("@pvl");
+      hostCommands("injectCss").should((cmds) => {
+        const marked = cmds.filter(
+          (cmd) =>
+            cmd.css.includes(placeholder.placeholderId) &&
+            cmd.css.includes("Preview unavailable")
+        );
+        expect(marked).to.have.length(1);
+      });
+    });
+    hostCommands("fillBlockPlaceholder").should("have.length", 0);
+    // Still waiting on a decision.
+    cy.getBySelector("StudioBlockSaveSnackbar").should("be.visible");
+    cy.getBySelector("StudioBlockCancelButton").should("be.enabled");
   });
 });
