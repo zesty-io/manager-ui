@@ -2917,6 +2917,11 @@ export const StudioWrapper = () => {
     if (!discarded) {
       const cancel = getBlockCancelSource();
       if (!cancel) {
+        // Undone before this answer came: nothing waits, so no lock.
+        if (!blockPendingRef.current) {
+          lastBlockInsertRef.current = null;
+          return;
+        }
         // Not safely removable: it stays staged and waits for Save or
         // Cancel, like a block a reloaded canvas would not place again.
         setIsBlockHidden(true);
