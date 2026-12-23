@@ -1,0 +1,49 @@
+{
+  "model": {
+    "label": "Studio Navigation Single Page",
+    "metaTitle": "Studio Navigation Single Page",
+    "type": "templateset",
+    "listed": true
+  },
+  "view": "fixtures/studio.html",
+  "fields": [
+    {
+      "contentModelZUID": "",
+      "datatype": "text",
+      "name": "title",
+      "label": "title",
+      "sort": 1,
+      "required": false,
+      "relatedModelZUID": null,
+      "relatedFieldZUID": null,
+      "settings": {
+        "list": true
+      }
+    },
+    {
+      "contentModelZUID": "",
+      "datatype": "textarea",
+      "name": "body",
+      "label": "body",
+      "sort": 2,
+      "required": false,
+      "relatedModelZUID": null,
+      "relatedFieldZUID": null,
+      "settings": {
+        "list": true
+      }
+    }
+  ],
+  "items": [
+    {
+      "web": {
+        "metaLinkText": "Nav Single",
+        "metaTitle": "Nav Single"
+      },
+      "data": {
+        "title": "Nav Single",
+        "body": "The one page"
+      }
+    }
+  ]
+}

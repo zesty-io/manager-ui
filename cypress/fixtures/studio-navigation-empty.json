@@ -1,0 +1,24 @@
+{
+  "model": {
+    "label": "Studio Navigation Empty",
+    "metaTitle": "Studio Navigation Empty",
+    "type": "pageset",
+    "listed": true
+  },
+  "fields": [
+    {
+      "contentModelZUID": "",
+      "datatype": "text",
+      "name": "title",
+      "label": "title",
+      "sort": 1,
+      "required": false,
+      "relatedModelZUID": null,
+      "relatedFieldZUID": null,
+      "settings": {
+        "list": true
+      }
+    }
+  ],
+  "items": []
+}
