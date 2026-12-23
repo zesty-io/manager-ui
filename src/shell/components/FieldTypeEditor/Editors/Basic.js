@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useMemo } from "react";
-import cx from "classnames";
 import { useTranslation } from "react-i18next";
+import { Box } from "@mui/material";
+import { theme } from "@zesty-io/material";
 
 // import { HtmlEditor } from "@aeaton/react-prosemirror";
 import { HtmlEditor } from "./react-prosemirror/HtmlEditor";
@@ -18,7 +19,6 @@ import { ImageResizeView } from "./prosemirror-views/ImageResizeView";
 import { IframeResizeView } from "./prosemirror-views/IframeResizeView";
 import { VideoResizeView } from "./prosemirror-views/VideoResizeView";
 
-import styles from "./Basic.less";
 export function BasicEditor(props) {
   const { t } = useTranslation();
   const ref = useRef();
@@ -69,7 +69,15 @@ export function BasicEditor(props) {
   }, [ref]);
 
   return (
-    <div className={cx(styles.BasicEditor, props.error ? styles.hasError : "")}>
+    <Box
+      sx={{
+        flex: 1,
+        position: "relative",
+        ...(props.error && {
+          border: `1px solid ${theme.palette.error.main}`,
+        }),
+      }}
+    >
       <HtmlEditor
         options={options}
         value={props.value}
@@ -103,6 +111,6 @@ export function BasicEditor(props) {
           },
         }}
       />
-    </div>
+    </Box>
   );
 }

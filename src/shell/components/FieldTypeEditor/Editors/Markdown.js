@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import cx from "classnames";
-import styles from "./Markdown.less";
+import { Box } from "@mui/material";
+import { theme } from "@zesty-io/material";
 
 export function MarkdownEditor(props) {
   // NOTE: controlled component
@@ -16,13 +16,25 @@ export function MarkdownEditor(props) {
   useEffect(() => setValue(props.value), [props.version, props.value]);
 
   return (
-    <textarea
+    <Box
+      component="textarea"
       data-cy="markdownEditorTextarea"
-      className={cx(
-        styles.Markdown,
-        props.error ? styles.hasError : "",
-        props.compact ? styles.compact : ""
-      )}
+      sx={{
+        width: "100%",
+        border: props.error
+          ? `1px solid ${theme.palette.error.main}`
+          : `4px solid ${theme.palette.grey[200]}`,
+        borderRadius: 1,
+        flex: 1,
+        minHeight: props.compact ? "172px" : "800px",
+        maxHeight: props.compact ? "172px" : "800px",
+        px: 1.5,
+        py: 1,
+        typography: "body2",
+        fontFamily: "Verdana, Arial, sans-serif",
+        lineHeight: "normal",
+        letterSpacing: "0px",
+      }}
       placeholder={props.placeholder}
       value={value}
       onInput={onInput}
