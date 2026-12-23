@@ -11,11 +11,8 @@ import {
   Typography,
 } from "@mui/material";
 import { fetchAuditTrailDrafting } from "shell/store/logs";
-import cx from "classnames";
-import SharedWidgetStyles from "../SharedWidget.less";
 import { AppLink } from "shell/components/AppLink";
 import { formatDistanceToNowLocalized } from "shell/i18n/dates";
-import styles from "./WidgetDraftHistory.less";
 import { isValid } from "date-fns";
 import { useTranslation } from "react-i18next";
 
@@ -66,10 +63,6 @@ export default connect((state, props) => {
         title={t("content.itemEditDraftHistoryTitle")}
       ></CardHeader>
       <CardContent
-        className={cx(
-          "setting-field audit-trail-content",
-          SharedWidgetStyles.CardListSpace
-        )}
         sx={{
           p: 0,
           pt: 2,
@@ -120,10 +113,7 @@ export default connect((state, props) => {
                   </Typography>
                 </Stack>
               ))}
-              <AppLink
-                className={styles.AppLink}
-                to={`/reports/activity-log/resources/${props.itemZUID}`}
-              >
+              <AppLink to={`/reports/activity-log/resources/${props.itemZUID}`}>
                 {t("content.itemEditViewActivityLog")}
               </AppLink>
             </Stack>

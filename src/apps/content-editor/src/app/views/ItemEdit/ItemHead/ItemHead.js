@@ -1,10 +1,18 @@
+import Box from "@mui/material/Box";
 import { Head } from "shell/components/Head";
 
-import styles from "./ItemHead.less";
 export default function ItemHead(props) {
   return (
-    <div className={styles.ItemHead}>
+    <Box
+      sx={{
+        flex: 1,
+        overflowX: "auto",
+        bgcolor: "grey.50",
+        height: "100%",
+        pl: 4,
+      }}
+    >
       <Head resourceZUID={props.itemZUID} />
-    </div>
+    </Box>
   );
 }

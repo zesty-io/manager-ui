@@ -4,7 +4,6 @@ import { Autocomplete, TextField } from "@mui/material";
 import { useTranslation } from "react-i18next";
 
 import { FieldShell } from "../../../../components/Editor/Field/FieldShell";
-import styles from "./SitemapPriority.less";
 
 const OPTIONS = [
   {
@@ -69,7 +68,7 @@ export const SitemapPriority = memo(function SitemapPriority(props) {
   );
 
   return (
-    <article className={styles.SitemapPriority} data-cy="sitemapPriority">
+    <article data-cy="sitemapPriority">
       <FieldShell
         settings={{
           label: t("content.itemEditMetaSitemapPriority"),
