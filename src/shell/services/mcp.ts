@@ -1,6 +1,8 @@
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 import { getResponseData, prepareHeaders as prepareAuthHeaders } from "./util";
 import instanceZUID from "../../utility/instanceZUID";
+import { toChatResponses } from "../components/AIDrawer/parseResponse";
+import { mediaManagerApi } from "./mediaManager";
 import { AppState } from "../store/types";
 import {
   ChatSession,
@@ -37,6 +39,31 @@ export const mcpApi = createApi({
       },
       invalidatesTags: (result, error, { chatZuid }) =>
         error ? [] : [{ type: "ChatSessionLog", id: chatZuid }],
+      // A `3-` value is a media file ZUID, possibly a newly generated image.
+      // The reply doesn't say where it was saved, so refetch all media lists.
+      async onQueryStarted(body, { dispatch, queryFulfilled }) {
+        let response;
+        try {
+          response = await queryFulfilled;
+        } catch {
+          return; // The caller handles a failed generation.
+        }
+
+        const hasFileValue = toChatResponses(response.data.data).some(
+          (entry) =>
+            "value" in entry.payload && entry.payload.value.startsWith("3-")
+        );
+
+        if (hasFileValue) {
+          dispatch(
+            mediaManagerApi.util.invalidateTags([
+              "BinFiles",
+              "GroupData",
+              "Search",
+            ])
+          );
+        }
+      },
     }),
     // The whole body, not `getResponseData`: `chatError` sits beside `data`.
     // The server only generates the text; the caller writes it to the file.
