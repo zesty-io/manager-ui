@@ -1,4 +1,4 @@
-import { AiSelection } from "shell/components/AIDrawer/promptRequest";
+import { AiSelection } from "shell/components/AIDrawer/utils/promptRequest";
 import { ElementSlot, InspectorSelection } from "../hooks/studioTypes";
 import { resolveLayoutLeaf } from "../hooks/useLayoutReorderState";
 import { NO_TAG } from "../components/studioTags";

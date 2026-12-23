@@ -1,6 +1,6 @@
 import { Box, Typography } from "@mui/material";
 import { ReactNode } from "react";
-import { AnimatedText } from "./AnimatedText";
+import { FormattedResponse } from "./FormattedResponse";
 import { GeneratedImage } from "./GeneratedImage";
 
 type GeneratedValueProps = {
@@ -23,7 +23,7 @@ export const GeneratedValue = ({
 
   return (
     <Box>
-      <Box sx={{ maxWidth: isImage ? "unset" : 160 }}>
+      <Box>
         {refKey && (
           <Typography
             variant="body3"
@@ -39,7 +39,13 @@ export const GeneratedValue = ({
         {isImage ? (
           <GeneratedImage src={value} />
         ) : (
-          <AnimatedText text={value} animate={animate} onGrow={onGrow} />
+          <FormattedResponse
+            value={value}
+            refKey={refKey}
+            animate={animate}
+            onGrow={onGrow}
+            textMaxWidth={160}
+          />
         )}
       </Box>
       {footer}
