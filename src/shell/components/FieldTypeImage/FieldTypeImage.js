@@ -1,13 +1,41 @@
 import React, { Fragment } from "react";
-import cx from "classnames";
 import { withTranslation } from "react-i18next";
+import { Box } from "@mui/material";
 
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faTimes, faPlus } from "@fortawesome/free-solid-svg-icons";
 
 import { Button } from "shell/components/legacy/Button";
 
-import styles from "./FieldTypeImage.less";
+const warnBorder = (theme) => `solid 1px ${theme.palette.error.main}`;
+
+const fileSx = {
+  bgcolor: "grey.700",
+  borderRadius: "3px 3px 3px 0",
+  height: 200,
+  width: 200,
+  mt: 0.75,
+  overflow: "hidden",
+  position: "relative",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+};
+
+const checkerboard = (theme) => {
+  const tileColor = theme.palette.grey[100];
+  const diagonalTiles = `linear-gradient(45deg, ${tileColor} 25%, transparent 25%, transparent 75%, ${tileColor} 75%, ${tileColor})`;
+  return `${diagonalTiles}, ${diagonalTiles}`;
+};
+
+const imageSx = {
+  backgroundImage: checkerboard,
+  backgroundPosition: "0 0, 10px 10px",
+  backgroundSize: "21px 21px",
+  maxWidth: "100%",
+  maxHeight: "100%",
+};
+
 class FieldTypeImageBase extends React.PureComponent {
   static defaultProps = {
     images: [], // Array of image ZUIDs
@@ -49,17 +77,21 @@ class FieldTypeImageBase extends React.PureComponent {
     return (
       <Fragment>
         {imageCount > maxImages && (
-          <p className={styles.WarningMsg}>
+          <Box component="p" sx={{ color: "error.main", fontWeight: 900 }}>
             {t("shell.imageFieldLimit", { count: maxImages })}
-          </p>
+          </Box>
         )}
 
-        <div
-          className={`${styles.FieldTypeImage} ${
-            imageCount > maxImages ? styles.warn : ""
-          }`}
+        <Box
+          sx={{
+            bgcolor: "common.white",
+            ...(imageCount > maxImages && {
+              border: warnBorder,
+              "&:active, &:focus, &:hover": { border: warnBorder },
+            }),
+          }}
         >
-          <div className={styles.FieldTypeImageContent}>
+          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }}>
             {/*
               <h3>Drop images here to upload them to your media</h3>
               <input type="file" className={styles.DropZone} />
@@ -86,8 +118,8 @@ class FieldTypeImageBase extends React.PureComponent {
                   addImage={this.addImage}
                 />
               ))}
-          </div>
-        </div>
+          </Box>
+        </Box>
       </Fragment>
     );
   }
@@ -97,29 +129,56 @@ export const FieldTypeImage = withTranslation()(FieldTypeImageBase);
 
 function Image(props) {
   return (
-    <figure className={styles.File}>
+    <Box
+      component="figure"
+      sx={{
+        ...fileSx,
+        "& > button": {
+          py: 1,
+          px: 1.25,
+          position: "absolute",
+          top: 0,
+          right: 0,
+        },
+      }}
+    >
       {props.imageZUID.substr(0, 4) === "http" ? (
-        <img className={styles.image} src={props.imageZUID} />
+        <Box component="img" sx={imageSx} src={props.imageZUID} />
       ) : (
-        <img
-          className={styles.image}
+        <Box
+          component="img"
+          sx={imageSx}
           src={props.resolveImage(props.imageZUID, props.width, props.height)}
         />
       )}
 
-      <Button
-        className={styles.remove}
-        onClick={() => props.removeImage(props.imageZUID)}
-      >
-        <FontAwesomeIcon icon={faTimes} className={styles.icon} />
+      <Button onClick={() => props.removeImage(props.imageZUID)}>
+        <FontAwesomeIcon icon={faTimes} />
       </Button>
-    </figure>
+    </Box>
   );
 }
 
 function ImageSkeleton(props) {
   return (
-    <figure className={cx(styles.File, styles.FileSkeleton)}>
+    <Box
+      component="figure"
+      sx={{
+        ...fileSx,
+        bgcolor: "grey.100",
+        "& button": {
+          width: "100%",
+          height: "100%",
+          p: 0,
+          alignItems: "center",
+          justifyContent: "center",
+          bgcolor: "transparent",
+          boxShadow: "none",
+          "& svg": { color: "grey.600" },
+          "&:hover": { boxShadow: "none", bgcolor: "grey.200" },
+        },
+      }}
+    >
       <Button
         onClick={() =>
           props.mediaBrowser({
@@ -132,8 +191,8 @@ function ImageSkeleton(props) {
           })
         }
       >
-        <FontAwesomeIcon icon={faPlus} className={styles.icon} />
+        <FontAwesomeIcon icon={faPlus} />
       </Button>
-    </figure>
+    </Box>
   );
 }
