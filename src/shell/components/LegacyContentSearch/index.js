@@ -10,7 +10,6 @@ import {
 import { connect, useDispatch } from "react-redux";
 import { Trans, useTranslation } from "react-i18next";
 import debounce from "lodash/debounce";
-import cx from "classnames";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faDatabase,
@@ -19,7 +18,10 @@ import {
   faListAlt,
   faEye,
 } from "@fortawesome/free-solid-svg-icons";
+import Box from "@mui/material/Box";
 import Link from "@mui/material/Link";
+import { alpha } from "@mui/material/styles";
+import { theme } from "@zesty-io/material";
 import TextField from "@mui/material/TextField";
 import InputAdornment from "@mui/material/InputAdornment";
 import SearchIcon from "@mui/icons-material/Search";
@@ -42,7 +44,74 @@ import {
 import { searchItems } from "shell/store/content";
 import { notify } from "shell/store/notifications";
 
-import styles from "./styles.less";
+const LEGACY_FONT_FAMILY = '"Mulish", Arial, Sans-Serif';
+
+const bodyTextSx = {
+  typography: "body2",
+  fontFamily: LEGACY_FONT_FAMILY,
+  fontWeight: 400,
+  lineHeight: "24px",
+  letterSpacing: 0,
+};
+
+const captionSx = {
+  typography: "caption",
+  fontFamily: LEGACY_FONT_FAMILY,
+  fontWeight: 400,
+  lineHeight: "16px",
+  letterSpacing: 0,
+};
+
+const searchResultsSx = {
+  position: "absolute",
+  zIndex: 110,
+  maxHeight: 700,
+  minWidth: "max-content",
+  // Firefox only
+  "@supports (-moz-appearance: none)": {
+    "@media only screen and (min-width: 2000px)": {
+      minWidth: 850,
+    },
+  },
+  listStyle: "none",
+  overflow: "auto",
+  boxShadow: `1px 1px 18px ${alpha(theme.palette.common.black, 122 / 255)}`,
+  borderRadius: "0 4px 4px 4px",
+  left: 0,
+  top: 38,
+};
+
+const rowSx = {
+  cursor: "pointer",
+  color: "text.primary",
+  bgcolor: "grey.100",
+  borderBottom: `1px solid ${theme.palette.grey[300]}`,
+  py: 2,
+  px: 1.5,
+  "&:hover": {
+    bgcolor: "common.white",
+  },
+  "&:last-child": {
+    borderBottom: "none",
+  },
+};
+
+const actionsRowSx = {
+  ...rowSx,
+  position: "sticky",
+  top: 0,
+  display: "flex",
+  flexDirection: "column",
+  bgcolor: "common.white",
+  "@media only screen and (min-width: 2000px)": {
+    flexDirection: "row",
+  },
+};
+
+const sortButtonSx = { mr: 1 };
+
+const modelIconSx = { mr: 1, color: "text.secondary" };
+
 export default forwardRef((props, providedRef) => {
   const dispatch = useDispatch();
 
@@ -153,11 +222,7 @@ export default forwardRef((props, providedRef) => {
   }, [searchRef]);
 
   return (
-    <div
-      data-cy="ContentSearch"
-      className={cx(styles.GlobalSearch, props.className)}
-      ref={searchRef}
-    >
+    <Box data-cy="ContentSearch" ref={searchRef} sx={{ position: "relative" }}>
       <TextField
         placeholder={props.placeholder}
         type="search"
@@ -191,7 +256,7 @@ export default forwardRef((props, providedRef) => {
           selectedIndex={selectedIndex}
         />
       )}
-    </div>
+    </Box>
   );
 });
 
@@ -268,17 +333,21 @@ const List = connect((state) => {
   };
 
   return (
-    <ul
-      className={cx(styles.SearchResults)}
+    <Box
+      component="ul"
+      sx={searchResultsSx}
       // NOTE we could get better performance if we handle the
       // onSelect event at this parent UL, by taking advantage of event bubbling
     >
-      <li className={styles.Actions}>
-        <div className={styles.SortBy}>
-          <p className={styles.Title}>{t("shell.legacySearchSortBy")}</p>
+      <Box component="li" sx={actionsRowSx}>
+        <Box sx={{ mb: 2 }}>
+          <Box component="p" sx={{ mb: 0.5 }}>
+            {t("shell.legacySearchSortBy")}
+          </Box>
 
           <Button
             variant="contained"
+            sx={sortButtonSx}
             onClick={() => setSortType("default")}
             startIcon={<SortIcon />}
           >
@@ -286,6 +355,7 @@ const List = connect((state) => {
           </Button>
           <Button
             variant="contained"
+            sx={sortButtonSx}
             onClick={() => setSortType("alpha")}
             startIcon={<SortByAlphaIcon />}
           >
@@ -293,6 +363,7 @@ const List = connect((state) => {
           </Button>
           <Button
             variant="contained"
+            sx={sortButtonSx}
             onClick={() => setSortType("edited")}
             startIcon={<CalendarMonthIcon />}
           >
@@ -300,6 +371,7 @@ const List = connect((state) => {
           </Button>
           <Button
             variant="contained"
+            sx={sortButtonSx}
             onClick={() => setSortType("created")}
             startIcon={<PersonSearchIcon />}
           >
@@ -307,15 +379,18 @@ const List = connect((state) => {
           </Button>
           <Button
             variant="contained"
+            sx={sortButtonSx}
             onClick={() => setSortType("user")}
             startIcon={<PersonIcon />}
           >
             {t("shell.legacySearchSortUser")}
           </Button>
-        </div>
+        </Box>
 
-        <div className={styles.FilterBy}>
-          <p className={styles.Title}>{t("shell.legacySearchFilterBy")}</p>
+        <Box sx={{ display: "flex", flexDirection: "column" }}>
+          <Box component="p" sx={{ mb: 0.5 }}>
+            {t("shell.legacySearchFilterBy")}
+          </Box>
           <TextField
             onChange={(evt) => setFilterTerm(evt.target.value)}
             size="small"
@@ -323,23 +398,33 @@ const List = connect((state) => {
             color="primary"
             fullWidth
           />
-        </div>
-      </li>
+        </Box>
+      </Box>
 
       {props.loading && (
-        <li>
+        <Box component="li" sx={rowSx}>
           <Loader label={t("shell.legacySearchSearching")} />
-        </li>
+        </Box>
       )}
 
       {!props.loading && !props.options.length && (
-        <li className={styles.headline}>
+        <Box
+          component="li"
+          sx={{
+            ...rowSx,
+            typography: "h3",
+            fontFamily: LEGACY_FONT_FAMILY,
+            fontWeight: 200,
+            lineHeight: "42px",
+            letterSpacing: "0.32px",
+          }}
+        >
           <Trans
             i18nKey="shell.legacySearchNoResultsRich"
             values={{ term: props.term }}
             components={{ strong: <strong /> }}
           />
-        </li>
+        </Box>
       )}
 
       {props.options
@@ -358,7 +443,7 @@ const List = connect((state) => {
             models={props.models}
           />
         ))}
-    </ul>
+    </Box>
   );
 });
 
@@ -392,33 +477,53 @@ const ListOption = (props) => {
   if (model && model?.type) {
     if (model?.type === "dataset") {
       modelIcon = (
-        <FontAwesomeIcon className={styles.ModelIcon} icon={faDatabase} />
+        <Box component={FontAwesomeIcon} icon={faDatabase} sx={modelIconSx} />
       );
     }
     if (model?.type === "templateset") {
       modelIcon = (
-        <FontAwesomeIcon className={styles.ModelIcon} icon={faFile} />
+        <Box component={FontAwesomeIcon} icon={faFile} sx={modelIconSx} />
       );
     }
     if (model?.type === "pageset") {
       modelIcon = (
-        <FontAwesomeIcon className={styles.ModelIcon} icon={faListAlt} />
+        <Box component={FontAwesomeIcon} icon={faListAlt} sx={modelIconSx} />
       );
     }
   }
 
   return (
-    <li
+    <Box
+      component="li"
       onClick={() => props.onSelect(props.opt)}
       ref={props.optRef}
-      className={cx(
-        styles.bodyText,
-        props.selectedIndex === props.index ? styles.SelectedRow : null
-      )}
+      sx={{
+        ...rowSx,
+        ...bodyTextSx,
+        ...(props.selectedIndex === props.index && {
+          bgcolor: "common.white",
+        }),
+      }}
     >
       {/* main line */}
-      <p className={styles.ItemName}>
-        <span className={styles.subheadline}>
+      <Box
+        component="p"
+        sx={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "baseline",
+        }}
+      >
+        <Box
+          component="span"
+          sx={{
+            typography: "h5",
+            fontFamily: LEGACY_FONT_FAMILY,
+            fontWeight: 400,
+            lineHeight: "28px",
+            letterSpacing: "0.08px",
+          }}
+        >
           {props.opt?.web?.metaTitle ? (
             <Fragment>
               {modelIcon}
@@ -430,14 +535,19 @@ const ListOption = (props) => {
               {t("shell.legacySearchItemMissingMeta")}
             </Fragment>
           )}
-        </span>
+        </Box>
 
-        <span className={styles.Lang}>{lang?.code || ""}</span>
-      </p>
+        <Box
+          component="span"
+          sx={{ flexBasis: 80, justifyContent: "flex-end", display: "flex" }}
+        >
+          {lang?.code || ""}
+        </Box>
+      </Box>
 
       {/* path */}
       {props.opt?.web?.path && (
-        <p className={styles.bodyText}>
+        <Box component="p" sx={bodyTextSx}>
           <Link
             underline="none"
             color="secondary"
@@ -447,24 +557,24 @@ const ListOption = (props) => {
             <FontAwesomeIcon icon={faEye} />
             &nbsp;{props.opt.web.path}
           </Link>
-        </p>
+        </Box>
       )}
 
       {/* meta */}
-      <p className={styles.caption}>
+      <Box component="p" sx={captionSx}>
         {t("shell.legacySearchCreatedByOn", {
           name: createdBy
             ? `${createdBy.firstName} ${createdBy.lastName}`
             : t("shell.unknownUser"),
           date: createdOn,
         })}
-      </p>
-      <p className={styles.caption}>
+      </Box>
+      <Box component="p" sx={captionSx}>
         {t("shell.legacySearchVersionEdited", {
           version: props.opt?.meta?.version,
           editedAgo,
         })}
-      </p>
-    </li>
+      </Box>
+    </Box>
   );
 };
