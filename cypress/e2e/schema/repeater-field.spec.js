@@ -1,5 +1,3 @@
-import SchemaPage from "./pages/SchemaPage";
-
 describe("Schema: Repeater Field", () => {
   const timestamp = Date.now();
   const modelName = `Cypress Repeater Field Test ${timestamp}`;
