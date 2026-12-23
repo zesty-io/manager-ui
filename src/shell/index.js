@@ -207,6 +207,13 @@ try {
       `${instanceZUID}:content`,
       `${instanceZUID}:ui`,
     ])
+    .catch((err) => {
+      // A failed read (e.g. "Failed to read large IndexedDB value") boots
+      // the app as if the cache were empty.
+      console.error("IndexedDB:get:error", err);
+      Sentry.captureException(err);
+      return [];
+    })
     .then(([languages, selectedLang, nav, models, fields, content, ui]) => {
       store.dispatch({
         type: "LOADED_LOCAL_LANGUAGES",
@@ -248,9 +255,6 @@ try {
 
       // Render App after all store dispatches are complete
       render();
-    })
-    .catch((err) => {
-      throw err;
     });
 } catch (err) {
   console.error("IndexedDB:get:error", err);
