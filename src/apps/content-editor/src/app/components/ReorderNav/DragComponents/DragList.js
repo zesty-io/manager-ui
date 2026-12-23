@@ -1,7 +1,6 @@
 import { Component } from "react";
+import { Box } from "@mui/material";
 import DraggableItem from "./DraggableItem";
-
-import styles from "./styles.less";
 
 export default class DragList extends Component {
   state = {
@@ -11,8 +10,14 @@ export default class DragList extends Component {
 
   render() {
     return (
-      <ul
-        className={styles.sort}
+      <Box
+        component="ul"
+        sx={{
+          display: "flex",
+          flexDirection: "column",
+          width: "100%",
+          overflowY: "auto",
+        }}
         onDragOver={(event) => {
           event.stopPropagation();
         }}
@@ -46,7 +51,7 @@ export default class DragList extends Component {
             />
           );
         })}
-      </ul>
+      </Box>
     );
   }
 }

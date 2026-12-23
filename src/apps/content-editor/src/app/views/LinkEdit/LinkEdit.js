@@ -11,6 +11,7 @@ import SaveIcon from "@mui/icons-material/Save";
 import DeleteIcon from "@mui/icons-material/Delete";
 import DoDisturbAltIcon from "@mui/icons-material/DoDisturbAlt";
 
+import Box from "@mui/material/Box";
 import Card from "@mui/material/Card";
 import CardHeader from "@mui/material/CardHeader";
 import CardContent from "@mui/material/CardContent";
@@ -27,7 +28,6 @@ import { searchItems } from "shell/store/content";
 import { notify } from "shell/store/notifications";
 import { request } from "utility/request";
 import { instanceApi } from "../../../../../../shell/services/instance";
-import styles from "./LinkEdit.less";
 export default function LinkEdit() {
   const { t } = useTranslation();
   const dispatch = useDispatch();
@@ -261,12 +261,15 @@ export default function LinkEdit() {
   }
 
   return (
-    <section className={styles.Editor}>
+    <Box
+      component="section"
+      sx={{ width: "85vw", height: "calc(100vh - 54px)" }}
+    >
       <WithLoader
         condition={!state.loading}
         message={t("content.linkEditLoading")}
       >
-        <Card className={styles.LinkEdit} sx={{ m: 2, width: "800px" }}>
+        <Card sx={{ m: 2, width: "800px" }}>
           <CardHeader
             title={
               <>
@@ -279,14 +282,11 @@ export default function LinkEdit() {
                 )}
               </>
             }
-            className={styles.EditorHeader}
           ></CardHeader>
           <CardContent
-            className={styles.CardContent}
             sx={{ mt: 2, display: "flex", flexDirection: "column", gap: 2 }}
           >
             <FieldTypeInternalLink
-              className={styles.Row}
               name="parentZUID"
               label={t("content.linkEditorSelectParent")}
               value={state.parentZUID}
@@ -297,7 +297,6 @@ export default function LinkEdit() {
 
             {state.type === "internal" ? (
               <FieldTypeInternalLink
-                className={styles.Row}
                 name="target"
                 label={t("content.linkEditorSelectTarget")}
                 value={state.target}
@@ -401,6 +400,6 @@ export default function LinkEdit() {
           </Button>
         </ConfirmDialog>
       )}
-    </section>
+    </Box>
   );
 }

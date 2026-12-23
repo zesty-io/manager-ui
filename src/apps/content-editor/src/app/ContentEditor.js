@@ -2,7 +2,6 @@ import { useState, useEffect, Fragment, use, Suspense } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
 import { Switch, Route } from "react-router-dom";
-import cx from "classnames";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faDatabase } from "@fortawesome/free-solid-svg-icons";
 import { Box, Stack, Typography, Link } from "@mui/material";
@@ -29,7 +28,6 @@ import ReleaseApp from "../../../release/src";
 // Vendor styles for codemirror, prosemirror and flatpickr
 import "shell/components/legacy/vendor.css";
 
-import styles from "./ContentEditor.less";
 import Analytics from "./views/Analytics";
 import { ResizableContainer } from "../../../../shell/components/ResizeableContainer";
 import { StagedChangesProvider } from "./views/ItemList/StagedChangesContext";
@@ -77,7 +75,16 @@ function ContentEditorContent() {
   }, []);
 
   return (
-    <section className={cx(styles.ContentEditor)}>
+    <Box
+      component="section"
+      sx={{
+        height: "100%",
+        display: "flex",
+        position: "relative",
+        boxSizing: "content-box",
+        "& input": { boxSizing: "content-box" },
+      }}
+    >
       {params.get("isDialog") !== "true" && (
         <ResizableContainer
           id="contentNav"
@@ -115,8 +122,18 @@ function ContentEditorContent() {
           </Link>
         </Stack>
       ) : (
-        <div className={cx(styles.Content)}>
-          <div className={styles.ContentWrap}>
+        <Box
+          sx={{
+            overflow: "hidden",
+            zIndex: 1,
+            width: "100%",
+            // Makes sure that when tinymce is on full screen, the app sidebar button doesn't overlap it
+            "&:has(div.tox-fullscreen)": { zIndex: "drawer" },
+          }}
+        >
+          <Box
+            sx={{ display: "flex", flexDirection: "column", height: "100%" }}
+          >
             <Switch>
               {/* <Route path="/content/releases" component={ReleaseApp} /> */}
               <Route exact path="/content" component={Analytics} />
@@ -151,9 +168,9 @@ function ContentEditorContent() {
               />
               <Route path="*" component={NotFound} />
             </Switch>
-          </div>
-        </div>
+          </Box>
+        </Box>
       )}
-    </section>
+    </Box>
   );
 }
