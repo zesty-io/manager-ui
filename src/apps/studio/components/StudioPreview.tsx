@@ -11,6 +11,8 @@ type StudioPreviewProps = {
   onLoad: () => void;
   // Floats over the top of the canvas, above the refresh overlay.
   overlaySlot?: ReactNode;
+  // Covers the whole canvas while a block is dragged over it.
+  dropOverlay?: ReactNode;
 };
 
 export const StudioPreview = ({
@@ -21,6 +23,7 @@ export const StudioPreview = ({
   busyMessage,
   onLoad,
   overlaySlot,
+  dropOverlay,
 }: StudioPreviewProps) => (
   <Box position="relative" flex="1" minWidth={0}>
     <Box
@@ -40,6 +43,7 @@ export const StudioPreview = ({
         bgcolor: "common.white",
       }}
     />
+    {dropOverlay}
     {isNavigating ? (
       <Box
         data-cy="StudioPreviewNavigating"

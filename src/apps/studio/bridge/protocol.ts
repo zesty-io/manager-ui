@@ -10,6 +10,7 @@
 // (#4466, phase 5). Only the envelope source constants are live.
 
 import type {
+  BlockDropTarget,
   InteractionMode,
   LayersDropPosition,
   LayersTreeNode,
@@ -124,7 +125,27 @@ export type HostCommand =
       direction: StudioHistoryDirection;
     }
   | { action: "historyDrop"; stepIds: number[]; discard?: boolean }
-  | { action: "historyReset" };
+  | { action: "historyReset" }
+  // A Blocks-panel drag over the canvas. `x`/`y` are CSS px in the iframe's
+  // viewport; answered by BLOCK_DROP_TARGET.
+  | { action: "blockDropTargetAt"; x: number; y: number }
+  | { action: "clearBlockDropTarget" }
+  // Stands in for a dropped block until the view is saved and re-rendered.
+  | ({
+      action: "insertBlockPlaceholder";
+      position: BlockDropTarget["position"];
+      placeholderId: string;
+      blockName: string;
+      variantName: string;
+    } & LayoutTarget)
+  // A dropped block's PVL render, shown inside its placeholder until Save or
+  // Cancel; answered by BLOCK_PLACEHOLDER_FILLED.
+  | {
+      action: "fillBlockPlaceholder";
+      placeholderId: string;
+      html: string;
+      requestId: number;
+    };
 
 export type BridgeLocation = {
   path: string;
@@ -253,6 +274,18 @@ export type BridgeMessage =
         error?: string;
       })
   | { type: "HISTORY_KEY"; action: StudioHistoryDirection }
+  // Answers blockDropTargetAt; null where a block cannot be placed.
+  | { type: "BLOCK_DROP_TARGET"; target: BlockDropTarget | null }
+  // Answers each insertBlockPlaceholder; ok is false when it was refused.
+  | { type: "BLOCK_PLACEHOLDER_RESULT"; placeholderId: string; ok: boolean }
+  // Answers fillBlockPlaceholder; ok is false when no such placeholder is on
+  // the canvas.
+  | {
+      type: "BLOCK_PLACEHOLDER_FILLED";
+      requestId?: number;
+      placeholderId: string;
+      ok: boolean;
+    }
   | {
       type: "HISTORY_RESTORED";
       stepId: number;

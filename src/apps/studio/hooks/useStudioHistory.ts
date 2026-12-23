@@ -87,6 +87,8 @@ type Args = {
   getAiState: () => StudioAiState;
   restoreAiState: (state: StudioAiState) => void;
   isAiRenderPending: () => boolean;
+  // A dropped block waits for Save or Cancel: the canvas stays locked.
+  isBlockPreviewPending?: () => boolean;
   reloadCanvas: () => void;
   onBeforeApply?: () => void;
   onApplied?: (contentWrites: AppliedContentWrite[]) => void;
@@ -356,12 +358,13 @@ export const useStudioHistory = (args: Args) => {
 
   // Brackets one gesture that writes several targets at once — a reorder
   // across regions, a link add or remove, an image pick, an AI turn.
+  // Returns the id of the step it opened, or null when it opened none.
   const beginStep = useCallback(
-    (kind: string, fromBridge = false) => {
-      if (!isRecording()) return;
+    (kind: string, fromBridge = false): number | null => {
+      if (!isRecording()) return null;
       closeStep({ snapshot: !fromBridge });
-      if (openRef.current) return;
-      openStep(kind, true);
+      if (openRef.current) return null;
+      return openStep(kind, true).id;
     },
     [closeStep, openStep]
   );
@@ -460,11 +463,17 @@ export const useStudioHistory = (args: Args) => {
   // but "restore-failed"), so the canvas did not change; the host applied
   // nothing either, so the two still agree and the staged edits stay. The
   // history goes, because the step could not be restored. A lock posted
-  // ahead of a redo into an AI change is put back to match the host.
+  // ahead of a redo into an AI change is put back to match the host, and a
+  // dropped block still waiting keeps the canvas locked.
   const failRestore = useCallback(
     (reply?: unknown) => {
-      const { dispatch, enabled, getAiState, postCommandToBridge } =
-        argsRef.current;
+      const {
+        dispatch,
+        enabled,
+        getAiState,
+        isBlockPreviewPending,
+        postCommandToBridge,
+      } = argsRef.current;
       console.warn(
         "Studio: the canvas could not restore a history step",
         reply
@@ -474,7 +483,7 @@ export const useStudioHistory = (args: Args) => {
       );
       postCommandToBridge({
         action: "setPreviewLock",
-        locked: !!getAiState().stagedCodeId,
+        locked: !!getAiState().stagedCodeId || !!isBlockPreviewPending?.(),
       });
       reset(enabled);
     },
@@ -704,6 +713,64 @@ export const useStudioHistory = (args: Args) => {
     }
   }, [apply, canRevertToBase, closeStep]);
 
+  // Takes back the newest step without a canvas restore, and leaves nothing
+  // to redo: for a step whose canvas half never happened (the bridge refused
+  // it). Only the layout half is put back, which is all such a step holds.
+  // Returns false, changing nothing, unless `stepId` is the newest step and
+  // nothing has been undone past it.
+  const discardTopStep = useCallback(
+    (stepId: number): boolean => {
+      if (applyingRef.current || pendingRestoreRef.current) return false;
+      if (openRef.current?.id === stepId) closeStep();
+      const pointer = pointerRef.current;
+      const step = stepsRef.current[pointer - 1];
+      if (!step || step.id !== stepId) return false;
+      if (pointer !== stepsRef.current.length) return false;
+
+      stepsRef.current.splice(pointer - 1, 1);
+      pointerRef.current = pointer - 1;
+      const { restoreLayoutRegions, postCommandToBridge } = argsRef.current;
+      applyingRef.current = true;
+      try {
+        if (step.layout.size) {
+          const snapshots: Record<string, LayoutRegionSnapshot> = {};
+          step.layout.forEach((change, codeId) => {
+            snapshots[codeId] = change.before;
+          });
+          restoreLayoutRegions(snapshots);
+        }
+      } finally {
+        applyingRef.current = false;
+      }
+      if (step.snapshotted) {
+        postCommandToBridge({
+          action: "historyDrop",
+          stepIds: [step.id],
+          discard: true,
+        });
+      }
+      bump();
+      return true;
+    },
+    [bump, closeStep]
+  );
+
+  // Whether this step is still in the history, undone or not.
+  const hasStep = useCallback(
+    (stepId: number): boolean =>
+      openRef.current?.id === stepId ||
+      stepsRef.current.some((step) => step.id === stepId),
+    []
+  );
+
+  // Whether the next undo takes back exactly this step: it is the newest
+  // step not yet undone, and no newer edit is still open on top of it.
+  const isNextUndo = useCallback((stepId: number): boolean => {
+    const open = openRef.current;
+    if (open && hasEntries(open)) return false;
+    return stepsRef.current[pointerRef.current - 1]?.id === stepId;
+  }, []);
+
   // A save that does not reload the canvas leaves pointer 0 behind the
   // stored state.
   const markBaseUnsaved = useCallback(() => {
@@ -764,6 +831,9 @@ export const useStudioHistory = (args: Args) => {
     markBaseUnsaved,
     canRevertToBase,
     revertToBase,
+    discardTopStep,
+    isNextUndo,
+    hasStep,
   };
 };
 

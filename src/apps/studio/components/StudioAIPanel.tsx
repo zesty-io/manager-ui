@@ -52,6 +52,9 @@ type StudioAIPageContext = {
   imageFieldNames: string[];
   // The canvas element the prompt is about, read when it is sent.
   getSelection: () => AiSelection | undefined;
+  // No prompt can be sent: a dropped block waits for Save or Cancel, and a
+  // reply would stage over it.
+  promptDisabled?: boolean;
 };
 
 // How Studio's undo history hears about a turn: whether a request is in
@@ -115,6 +118,7 @@ export const StudioAIPanel = ({
   lastDiscard,
   imageFieldNames,
   getSelection,
+  promptDisabled,
   onRequestPendingChange,
   onBeforeReplyApplied,
   onAfterReplyApplied,
@@ -172,6 +176,7 @@ export const StudioAIPanel = ({
           }
           imageFieldNames={imageFieldNames}
           getSelection={getSelection}
+          promptDisabled={promptDisabled}
           onRequestPendingChange={onRequestPendingChange}
           onBeforeReplyApplied={onBeforeReplyApplied}
           onAfterReplyApplied={onAfterReplyApplied}
@@ -199,6 +204,7 @@ const StudioAIChat = ({
   discardId,
   imageFieldNames,
   getSelection,
+  promptDisabled = false,
   onRequestPendingChange,
   onBeforeReplyApplied,
   onAfterReplyApplied,
@@ -485,7 +491,7 @@ const StudioAIChat = ({
 
   const handlePrompt = useCallback(
     (newPrompt: string, images?: PromptImage[]) => {
-      if (!newPrompt?.trim() || !roleZUID) return false;
+      if (!newPrompt?.trim() || !roleZUID || promptDisabled) return false;
 
       const prompt = newPrompt.trim();
       sendTurn(
@@ -508,6 +514,7 @@ const StudioAIChat = ({
     [
       chat,
       getSelection,
+      promptDisabled,
       sendTurn,
       roleZUID,
       selectedTone.value,
@@ -587,7 +594,12 @@ const StudioAIChat = ({
       handlePrompt={handlePrompt}
       handleGenerateSuggestions={handleGenerateSuggestions}
       scrollContainerRef={scrollContainerRef}
-      placeholder={t("content.studioAiPlaceholder")}
+      disabled={promptDisabled}
+      placeholder={
+        promptDisabled
+          ? t("content.studioAiBlockPending")
+          : t("content.studioAiPlaceholder")
+      }
       onGenerateAltText={handleGenerateAltText}
     />
   );

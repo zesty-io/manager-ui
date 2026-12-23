@@ -1,7 +1,11 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { notify } from "shell/store/notifications";
-import { LayoutBreadcrumbItem, LinkWrapperState } from "./studioTypes";
+import {
+  BlockDropPosition,
+  LayoutBreadcrumbItem,
+  LinkWrapperState,
+} from "./studioTypes";
 
 type LayoutStructureItem = {
   layoutId: string;
@@ -428,6 +432,51 @@ const canWrapInLink = (leaf: HTMLElement): boolean => {
 
   const parent = leaf.parentElement;
   return !parent || !CANNOT_HOLD_LINK.has(parent.tagName);
+};
+
+// Parents a block include may not be written into: the block renders
+// block-level markup, which the HTML parser re-parents out of these. In a table
+// the text even serializes fine on the first pass, and re-parsing it at save
+// (stripLayoutIdsFromSource) foster-parents it out, so the block would land
+// somewhere other than where it was dropped. The bridge refuses the same list.
+const CANNOT_HOLD_BLOCK = new Set([
+  "TABLE",
+  "THEAD",
+  "TBODY",
+  "TFOOT",
+  "TR",
+  "COLGROUP",
+  "SELECT",
+  "P",
+  "A",
+  "BUTTON",
+  "LABEL",
+  "SPAN",
+  "H1",
+  "H2",
+  "H3",
+  "H4",
+  "H5",
+  "H6",
+]);
+
+// Whether a block include may be written beside this element. The bridge only
+// offers targets that pass its own copy of this check; the write still fails
+// closed on its own.
+const canInsertBlockBeside = (leaf: HTMLElement): boolean => {
+  const parent = leaf.parentElement;
+  if (!parent || CANNOT_HOLD_BLOCK.has(parent.tagName)) return false;
+  // Text inside an <svg> is SVG content, not a rendered block.
+  return !parent.closest("svg");
+};
+
+// The indentation in front of `node`, as text. Unlike takeLeadingWhitespace
+// this moves nothing: an insert copies the indentation, it does not take it.
+const readLeadingWhitespace = (node: Node): string => {
+  const prev = node.previousSibling;
+  if (!prev || prev.nodeType !== 3) return "";
+  const text = prev.textContent || "";
+  return text.slice(text.trimEnd().length);
 };
 
 // Attributes whose empty value means "absent", not "empty string". A link's
@@ -1362,6 +1411,49 @@ export const useLayoutReorderState = ({
     [stageLayoutSourceUpdate]
   );
 
+  // Writes `parsley` as a text node beside the element, with a copy of the
+  // element's own indentation. Returns the text it added, padding included,
+  // as it now reads in the region's source, or null when it staged nothing:
+  // the caller posts the canvas placeholder only on success, and can later
+  // take that exact text out again.
+  const handleLayoutInsertBlock = useCallback(
+    (
+      codeId: string,
+      layoutId: string,
+      position: BlockDropPosition,
+      parsley: string
+    ): string | null => {
+      if (!codeId || !layoutId || !parsley) return null;
+
+      const cached = templateSourceByCodeIdRef.current[codeId];
+      if (!cached) return null;
+
+      const found = resolveLayoutLeaf(cached, layoutId);
+      if (!found) return null;
+
+      const { doc, root, leaf } = found;
+      const parent = leaf.parentNode;
+      if (!parent || !canInsertBlockBeside(leaf)) return null;
+
+      // An element with nothing in front of it still gets the include on a
+      // line of its own.
+      const indent = readLeadingWhitespace(leaf) || "\n";
+      const block = doc.createTextNode(parsley);
+      if (position === "before") {
+        parent.insertBefore(block, leaf);
+        parent.insertBefore(doc.createTextNode(indent), leaf);
+      } else {
+        const next = leaf.nextSibling;
+        parent.insertBefore(doc.createTextNode(indent), next);
+        parent.insertBefore(block, next);
+      }
+
+      stageLayoutSourceUpdate(codeId, root.innerHTML);
+      return position === "before" ? parsley + indent : indent + parsley;
+    },
+    [stageLayoutSourceUpdate]
+  );
+
   const handleLayoutUnwrapLink = useCallback(
     (codeId: string, layoutId: string): boolean => {
       if (!codeId || !layoutId) return false;
@@ -1522,6 +1614,7 @@ export const useLayoutReorderState = ({
     handleLayoutWrapInLink,
     handleLayoutUnwrapLink,
     handleLayoutLinkAttrUpdate,
+    handleLayoutInsertBlock,
     stageLayoutSourceUpdate,
     readStagedLayoutSource,
     getLayoutRegionSnapshot,

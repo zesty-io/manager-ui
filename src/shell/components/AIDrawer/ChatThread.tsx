@@ -181,6 +181,8 @@ export type ChatThreadProps = {
   // Replaces the drawer's Apply, which approves the prompt on the server.
   onManualApply?: (response: ChatResponse, promptZUID: string) => void;
   placeholder?: string;
+  // Nothing can be sent for now; the placeholder says why.
+  disabled?: boolean;
   // Shows an alt-text chip under each generated image. `prompt` is the turn
   // that asked for the image.
   onGenerateAltText?: (fileZuid: string, prompt: string) => void;
@@ -211,6 +213,7 @@ export const ChatThread = ({
   manualApplyFor,
   onManualApply,
   placeholder,
+  disabled = false,
   onGenerateAltText,
 }: ChatThreadProps) => {
   const { t } = useTranslation();
@@ -231,7 +234,8 @@ export const ChatThread = ({
     clearAttachments,
     uploadAttachments,
   } = usePromptAttachments();
-  const isComposerBusy = isLoading || isLoadingChatSessionLog || isUploading;
+  const isComposerBusy =
+    isLoading || isLoadingChatSessionLog || isUploading || disabled;
   // Read after an upload resolves: the host may have moved to another chat or
   // page meanwhile, and the handler in a stale closure would post to the old one.
   const handlePromptRef = useRef(handlePrompt);
