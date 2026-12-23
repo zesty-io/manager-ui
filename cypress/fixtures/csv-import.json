@@ -1,0 +1,20 @@
+{
+  "model": {
+    "label": "Content - CSV Import",
+    "type": "dataset",
+    "listed": true
+  },
+  "fields": [
+    {
+      "label": "Title",
+      "name": "title",
+      "datatype": "text",
+      "required": false,
+      "sort": 0,
+      "settings": {
+        "list": true
+      }
+    }
+  ],
+  "items": []
+}
