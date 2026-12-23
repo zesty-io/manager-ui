@@ -231,7 +231,7 @@ Note also that dynamic rows are only _created_ where the walk meets a marker pai
 
 ## Testing
 
-Specs live in `cypress/e2e/studio/`: `inspector-panel.spec.js`, `studio-wrapper.spec.js`, `studio-mode.spec.js`, `studio-binding.spec.js`, `mode-entitlement.spec.js`, `responsive-fields.spec.js`, `freestyle-alert.spec.js`. Fixtures are `cypress/fixtures/studio*.json`.
+Specs live in `cypress/e2e/studio/`: `inspector-*.spec.js` (shared helpers in `cypress/support/studio-inspector.js`), `studio-wrapper.spec.js`, `studio-mode.spec.js`, `studio-binding.spec.js`, `mode-entitlement.spec.js`, `responsive-fields.spec.js`, `freestyle-alert.spec.js`. Fixtures are `cypress/fixtures/studio*.json`.
 
 **A seeded fixture needs its own view, or the spec is testing nothing.** The view a new model gets automatically is `{{this.autolayout()}}`, and on the dev instance that answers 504 after 60 seconds: the page renders empty, `bridge.js` never loads, and the spec ends up driving only the bridge it fabricated itself. A fixture declaring `"view": "fixtures/<name>.html"` makes `seed:content` `PUT` that file over the auto-created view, which renders in well under a second and produces real markers, a real bridge, and a real canvas. A spec that genuinely must own the tree opts out with `{ path, skipView: true }` — a hand-built `LAYERS_TREE` races the preview's, and the preview re-emits on every DOM mutation, so its rows disappear mid-click.
 
