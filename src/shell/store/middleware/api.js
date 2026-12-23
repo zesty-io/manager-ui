@@ -17,6 +17,7 @@ export const fetchResource =
       if (action.signal) {
         return request(action.uri, {
           rejectOnError: !!action.rejectOnError,
+          silent: !!action.silent,
           signal: action.signal,
         })
           .then(action.handler)
@@ -32,6 +33,7 @@ export const fetchResource =
       if (!(action.uri in inflight)) {
         const promise = request(action.uri, {
           rejectOnError: !!action.rejectOnError,
+          silent: !!action.silent,
           signal: action.signal,
         })
           .then(action.handler)
