@@ -50,7 +50,7 @@ const isScalar = (value: unknown): value is number | boolean =>
 // `payload.path`, every other entry from `payload.value`. A bare scalar is a
 // reply, and a scalar SET_VALUE is the text it sets. Anything else becomes an
 // ERROR entry rather than reaching the render.
-const toChatResponse = (entry: unknown): ChatResponse => {
+const toBaseResponse = (entry: unknown): ChatResponse => {
   if (typeof entry === "string" && entry.trim()) return toMessage(entry);
   if (isScalar(entry)) return toMessage(String(entry));
 
@@ -74,6 +74,17 @@ const toChatResponse = (entry: unknown): ChatResponse => {
     type: "ERROR",
     payload: { value: i18n.t("shell.errorParsingAiResponse") },
   };
+};
+
+// `instruction` sits beside `payload`; a non-string value is dropped so it
+// can't reach the render.
+const toChatResponse = (entry: unknown): ChatResponse => {
+  const { instruction, ...response } = toBaseResponse(entry);
+  return (
+    typeof instruction === "string" && instruction.trim()
+      ? { ...response, instruction }
+      : response
+  ) as ChatResponse;
 };
 
 // A model reply as transcript entries. Null or blank text is no reply at all.
