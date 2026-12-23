@@ -1,0 +1,168 @@
+const NOW = Date.now();
+
+const TITLES = {
+  publishLabel: `Publish Approval - ${NOW}`,
+  testLabel: `Random Test Label - ${NOW}`,
+  noPermissionLabel: `No Permission Label - ${NOW}`,
+};
+const LABEL_DATA = {
+  publishLabel: {
+    name: TITLES.publishLabel,
+    description: "",
+    color: "#4E5BA6",
+    allowPublish: true,
+    addPermissionRoles: ["30-86f8ccec82-swp72s", "30-8ee88afe82-gmx631"],
+    removePermissionRoles: ["30-86f8ccec82-swp72s", "30-8ee88afe82-gmx631"],
+  },
+  testLabel: {
+    name: TITLES.testLabel,
+    description: "",
+    color: "#4E5BA6",
+    allowPublish: false,
+    addPermissionRoles: ["30-86f8ccec82-swp72s", "30-8ee88afe82-gmx631"],
+    removePermissionRoles: ["30-86f8ccec82-swp72s", "30-8ee88afe82-gmx631"],
+  },
+  // addPermissionRoles set to a role the test user does NOT have, so the app
+  // blocks adding it — this is what the "cannot add without permission" test needs.
+  noPermissionLabel: {
+    name: TITLES.noPermissionLabel,
+    description: "",
+    color: "#4E5BA6",
+    allowPublish: false,
+    addPermissionRoles: ["30-fcb3fc9083-mz27f9"],
+    removePermissionRoles: ["30-fcb3fc9083-mz27f9"],
+  },
+};
+const cleanUp = () => {
+  cy.task("cleanup:labels");
+};
+
+// retries disabled: these tests are an ordered, testIsolation:false chain that
+// adds/applies workflow labels — a retry re-adds a label that already persisted,
+// drifting the active-label count.
+describe("Content Item Workflows", { retries: 0 }, () => {
+  let ITEM = null;
+  before(() => {
+    cleanUp();
+
+    Object.values(LABEL_DATA).forEach((data) => {
+      cy.task("api:createLabel", data);
+    });
+
+    cy.task("seed:content", "fixtures/item.json")
+      .then(({ model, items }) => {
+        Cypress.env("modelZUID", model?.ZUID);
+        Cypress.env("itemZUID", items[0]?.meta?.ZUID);
+        ITEM = items?.[0];
+      })
+      .then(() => {
+        cy.visit(
+          `/content/${Cypress.env("modelZUID")}/${Cypress.env("itemZUID")}`
+        );
+      });
+  });
+
+  after(() => {
+    cleanUp();
+  });
+
+  it("Can add a workflow label", () => {
+    // Intercept must be registered before the click that fires the PUT.
+    cy.intercept("PUT", "**/labels/*").as("updateLabel");
+
+    cy.getBySelector("VersionSelector").should("exist").click();
+    cy.getBySelector("AddWorkflowStatusLabel").should("exist").click();
+    cy.getBySelector("WorkflowStatusLabelOption")
+      .contains(TITLES.testLabel)
+      .should("exist")
+      .click({ force: true });
+
+    cy.get("body").type("{esc}");
+
+    cy.wait("@updateLabel")
+      .its("response.statusCode")
+      .should("be.oneOf", [200, 201]);
+
+    cy.reload();
+
+    cy.getBySelector("VersionSelector").should("exist").click();
+    cy.getBySelector("VersionItem")
+      .first()
+      .within(() => {
+        cy.getBySelector("ActiveWorkflowStatusLabel").should("have.length", 1);
+      });
+
+    cy.get("body").type("{esc}");
+  });
+
+  it("Cannot add a workflow label when role has no permission", () => {
+    cy.getBySelector("VersionSelector").should("exist").click();
+    cy.getBySelector("AddWorkflowStatusLabel").should("exist").click();
+    // Click the label the test user lacks permission to add (deterministic, by
+    // name) — .first() was non-deterministic and often landed on an addable label.
+    cy.getBySelector("WorkflowStatusLabelOption")
+      .contains(TITLES.noPermissionLabel)
+      .should("exist")
+      .click({ force: true });
+
+    cy.get("body").type("{esc}");
+
+    cy.reload();
+
+    cy.getBySelector("VersionSelector").should("exist").click();
+    cy.getBySelector("VersionItem")
+      .first()
+      .within(() => {
+        cy.getBySelector("ActiveWorkflowStatusLabel").should("have.length", 1);
+      });
+
+    cy.get("body").type("{esc}");
+  });
+
+  it("Cannot publish a content item if label with allowPublish is missing", () => {
+    cy.getBySelector("PublishButton").should("exist").click({ force: true });
+    cy.getBySelector("ConfirmPublishButton")
+      .should("exist")
+      .click({ force: true });
+    cy.getBySelector("toast").contains(
+      `Cannot Publish: "${ITEM?.web?.metaTitle}". Does not have a status that allows publishing`
+    );
+  });
+
+  it("Can publish a content item if label with allowPublish is applied", () => {
+    // Intercept must be registered before the click that fires the PUT.
+    cy.intercept("PUT", "**/labels/*").as("updateLabel");
+
+    cy.reload();
+    cy.getBySelector("VersionSelector").should("exist").click();
+    cy.getBySelector("AddWorkflowStatusLabel").should("exist").click();
+    cy.getBySelector("WorkflowStatusLabelOption")
+      .contains(TITLES.publishLabel)
+      .should("exist")
+      .click({ force: true });
+
+    cy.get("body").type("{esc}");
+
+    cy.wait("@updateLabel")
+      .its("response.statusCode")
+      .should("be.oneOf", [200, 201]);
+
+    cy.reload();
+
+    cy.intercept("POST", "**/items/*/publishings").as("publishItem");
+
+    cy.getBySelector("PublishButton").should("exist").click();
+    cy.getBySelector("ConfirmPublishButton").should("exist").click();
+
+    // Wait for the publish to persist, then reload so the indicator reads the
+    // fresh published state — it intermittently failed to render off the live
+    // post-publish refetch under load.
+    cy.wait("@publishItem")
+      .its("response.statusCode")
+      .should("be.oneOf", [200, 201]);
+
+    cy.reload();
+
+    cy.getBySelector("ContentPublishedIndicator").should("exist");
+  });
+});

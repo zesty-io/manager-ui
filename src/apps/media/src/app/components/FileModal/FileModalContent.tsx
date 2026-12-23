@@ -1,5 +1,6 @@
 import { FC, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useDispatch } from "react-redux";
 import {
   Typography,
   Box,
@@ -30,6 +31,7 @@ import {
   useDeleteFileMutation,
 } from "../../../../../../shell/services/mediaManager";
 import { fileExtension } from "../../utils/fileUtils";
+import { notify } from "../../../../../../shell/store/notifications";
 import { RenameFileModal } from "./RenameFileModal";
 import { fileTypeToColor } from "../../utils/fileUtils";
 
@@ -43,6 +45,8 @@ import { MoveFileDialog } from "./MoveFileDialog";
 import { formatLocalized } from "shell/i18n/dates";
 
 export const MEDIA_TITLE_MAXLENGTH = 255;
+
+type ApiErrorBody = { message?: string };
 
 interface Props {
   id?: string;
@@ -77,6 +81,7 @@ export const FileModalContent: FC<Props> = ({
   onOpenReplaceFileModal,
 }) => {
   const { t } = useTranslation();
+  const dispatch = useDispatch();
   const [newTitle, setNewTitle] = useState(title);
   const [isCopied, setIsCopied] = useState<boolean>(false);
   const [isCopiedZuid, setIsCopiedZuid] = useState<boolean>(false);
@@ -149,7 +154,7 @@ export const FileModalContent: FC<Props> = ({
   /**
    * @description Used to call api everytime the filename and alttext is updated
    */
-  const handleUpdateMutation = (
+  const handleUpdateMutation = async (
     renamedFilename?: string,
     isAltTextUpdate?: boolean,
     newGroupId = groupId
@@ -159,8 +164,9 @@ export const FileModalContent: FC<Props> = ({
     if (fileExtension(filename))
       constructedFileType = `.${fileExtension(filename)}`;
 
+    let request;
     if (isAltTextUpdate) {
-      updateFileAltTextMutation({
+      request = updateFileAltTextMutation({
         id,
         body: {
           group_id: newGroupId,
@@ -171,7 +177,7 @@ export const FileModalContent: FC<Props> = ({
         },
       });
     } else {
-      updateFile({
+      request = updateFile({
         id,
         previousGroupId: groupId,
         body: {
@@ -182,6 +188,27 @@ export const FileModalContent: FC<Props> = ({
             `${newFilename}${constructedFileType}`,
         },
       });
+    }
+
+    const res = await request;
+
+    if ("error" in res) {
+      const errorBody =
+        "data" in res.error ? (res.error.data as ApiErrorBody) : undefined;
+
+      if (!isAltTextUpdate) {
+        // Rename modal sets newFilename optimistically; revert so later saves don't send it
+        setNewFilename(
+          filename.substring(0, filename.lastIndexOf(".")) || filename
+        );
+      }
+
+      dispatch(
+        notify({
+          kind: "error",
+          message: errorBody?.message || t("media.fileUpdateFailed"),
+        })
+      );
     }
   };
 
@@ -279,6 +306,7 @@ export const FileModalContent: FC<Props> = ({
         <Box sx={{ display: "flex", flexDirection: "row" }}>
           <Tooltip placement="bottom-start" title={t("common.more")}>
             <IconButton
+              data-cy="file-modal-settings-btn"
               onClick={(evt) => setShowSettingsDropdown(evt.currentTarget)}
               aria-controls={openSettings ? "settingsMenu" : undefined}
               aria-haspopup="true"
@@ -307,6 +335,7 @@ export const FileModalContent: FC<Props> = ({
             <IconButton
               size="small"
               aria-label={t("media.fileModalContentReplaceAria")}
+              data-cy="replace-file-btn"
               onClick={onOpenReplaceFileModal}
             >
               <FileReplace fontSize="small" />
@@ -317,6 +346,7 @@ export const FileModalContent: FC<Props> = ({
             title={t("media.fileModalContentDeleteTooltip")}
           >
             <IconButton
+              data-cy="file-modal-delete-btn"
               size="small"
               aria-label={t("media.fileModalContentDeleteAria")}
               onClick={() => setShowDeleteFileModal(true)}
@@ -329,6 +359,7 @@ export const FileModalContent: FC<Props> = ({
             title={t("media.fileModalContentCloseTooltip")}
           >
             <IconButton
+              data-cy="file-modal-close-btn"
               size="small"
               onClick={() => handleCloseModal()}
               aria-label={t("media.fileModalContentCloseAria")}
@@ -353,6 +384,7 @@ export const FileModalContent: FC<Props> = ({
             }}
           >
             <MenuItem
+              data-cy="file-modal-rename-menu-item"
               onClick={() => {
                 setShowRenameFileModal(true);
                 setShowSettingsDropdown(null);
@@ -395,6 +427,7 @@ export const FileModalContent: FC<Props> = ({
             {t("media.fileModalContentTitleHelper")}
           </InputLabel>
           <TextField
+            data-cy="file-modal-title-field"
             placeholder={t("media.fileModalContentTitlePlaceholder")}
             aria-label={t("media.fileModalContentTitleAria")}
             value={newTitle}
@@ -419,6 +452,7 @@ export const FileModalContent: FC<Props> = ({
           </Typography>
           {newTitle !== title && (
             <Button
+              data-cy="file-modal-save-title-btn"
               disabled={isLoadingUpdateAltText}
               size="small"
               sx={{ mt: 1 }}
@@ -437,6 +471,7 @@ export const FileModalContent: FC<Props> = ({
         <Box sx={{ mt: 3 }}>
           <InputLabel>{t("media.fileModalContentFileUrlLabel")}</InputLabel>
           <TextField
+            data-cy="file-url-field"
             fullWidth
             value={src}
             InputProps={{
