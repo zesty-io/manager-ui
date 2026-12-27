@@ -233,10 +233,6 @@
       "duration": 108188
     },
     {
-      "spec": "cypress/e2e/studio/inspector-panel.spec.js",
-      "duration": 490430
-    },
-    {
       "spec": "cypress/e2e/studio/mode-entitlement.spec.js",
       "duration": 64827
     },
