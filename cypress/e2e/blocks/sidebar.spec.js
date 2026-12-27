@@ -1,11 +1,13 @@
-import AllBlocksPage from "../pages/AllBlocksPage";
+const TIMEOUT = {
+  timeout: 15_000,
+};
 
 describe("Blocks sidebar", () => {
   before(() => {
-    AllBlocksPage.visit();
+    cy.visit("/blocks");
     const totalSteps = 3;
     for (let i = 0; i < totalSteps; i++) {
-      AllBlocksPage.clickOnboardingNextButton();
+      cy.getBySelector("onboarding-next-button").click(TIMEOUT);
     }
   });
 
