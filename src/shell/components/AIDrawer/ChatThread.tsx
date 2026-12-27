@@ -3,24 +3,19 @@ import {
   Box,
   Button,
   Collapse,
-  FormControlLabel,
-  FormGroup,
   IconButton,
   InputAdornment,
   InputLabel,
   Link,
   Skeleton,
   Stack,
-  Switch,
   TextField,
   Tooltip,
   Typography,
 } from "@mui/material";
 import {
-  Dispatch,
   MutableRefObject,
   ReactNode,
-  SetStateAction,
   useCallback,
   useEffect,
   useRef,
@@ -31,7 +26,6 @@ import { Link as RouterLink } from "react-router-dom";
 import {
   ArrowForward,
   ArrowUpwardRounded,
-  AutoFixHighRounded,
   ChevronRightRounded,
 } from "@mui/icons-material";
 import SettingsRoundedIcon from "@mui/icons-material/SettingsRounded";
@@ -40,10 +34,8 @@ import LanguageRoundedIcon from "@mui/icons-material/LanguageRounded";
 import { enqueueAction } from "../../../engine/queue";
 import { useGetLangsMappingQuery } from "../../services/instance";
 import { AnimatedText } from "./AnimatedText";
-import { GeneratedImage } from "./GeneratedImage";
+import { GeneratedValue } from "./GeneratedValue";
 import { PromptComposer, PromptComposerHandle } from "./PromptComposer";
-import { useUpdatePromptApprovalStatusMutation } from "../../services/mcp";
-import { useApplySetValue } from "./useApplySetValue";
 import { MAX_ATTACHMENTS, PromptImage } from "./attachments";
 import {
   AttachImagesButton,
@@ -84,7 +76,9 @@ const getToneOptions = (t: (key: string) => string) =>
 type LanguageOption = { label: string; value: string };
 type ToneOption = { label: string; value: string };
 
-export type ChatResponse = { approval?: string } & (
+// `instruction` is server guidance on what to do with the reply, shown by the
+// main drawer only.
+export type ChatResponse = { approval?: string; instruction?: string } & (
   | { type: "USER_INPUT"; payload: { value: string; images?: PromptImage[] } }
   | { type: "NAVIGATE"; payload: { path: string } }
   | {
@@ -151,18 +145,11 @@ const SuggestionChip = ({
 
 export type ChatThreadProps = {
   responses: Record<string, ChatResponse[]>;
-  setResponses: Dispatch<SetStateAction<Record<string, ChatResponse[]>>>;
   latestPromptZUIDs: Set<string>;
-  autoApply: boolean;
-  setAutoApply: (autoApply: boolean) => void;
   isInCodeApp: boolean;
   isLoading: boolean;
   isLoadingChatSessionLog: boolean;
-  urlChatZUID: string | undefined;
   onClearChat: () => void;
-  updatePromptApprovalStatus: ReturnType<
-    typeof useUpdatePromptApprovalStatusMutation
-  >[0];
   composerSeed: string;
   setComposerSeed: (seed: string) => void;
   selectedLanguage: LanguageOption;
@@ -174,12 +161,14 @@ export type ChatThreadProps = {
   handleGenerateSuggestions: (sourcePrompt: string) => void;
   // The transcript's own scroll box; scroll it with `scrollToEnd`.
   scrollContainerRef: MutableRefObject<HTMLDivElement | null>;
-  // For a host that applies every suggestion itself.
-  hideAutoApply?: boolean;
-  // Shows Apply on this entry even while auto-apply is on.
-  manualApplyFor?: (response: ChatResponse) => boolean;
-  // Replaces the drawer's Apply, which approves the prompt on the server.
-  onManualApply?: (response: ChatResponse, promptZUID: string) => void;
+  // Content under a SET_VALUE reply, supplied by the host.
+  renderGeneratedValueFooter?: (
+    response: Extract<ChatResponse, { type: "SET_VALUE" }>,
+    promptZUID: string
+  ) => ReactNode;
+  // Shows the server's `instruction` under SET_VALUE replies and above the
+  // NAVIGATE button. Studio doesn't.
+  showInstructions?: boolean;
   placeholder?: string;
   // Shows an alt-text chip under each generated image. `prompt` is the turn
   // that asked for the image.
@@ -188,16 +177,11 @@ export type ChatThreadProps = {
 
 export const ChatThread = ({
   responses,
-  setResponses,
   latestPromptZUIDs,
-  autoApply,
-  setAutoApply,
   isInCodeApp,
   isLoading,
   isLoadingChatSessionLog,
-  urlChatZUID,
   onClearChat,
-  updatePromptApprovalStatus,
   composerSeed,
   setComposerSeed,
   selectedLanguage,
@@ -207,9 +191,8 @@ export const ChatThread = ({
   handlePrompt,
   handleGenerateSuggestions,
   scrollContainerRef,
-  hideAutoApply = false,
-  manualApplyFor,
-  onManualApply,
+  renderGeneratedValueFooter,
+  showInstructions,
   placeholder,
   onGenerateAltText,
 }: ChatThreadProps) => {
@@ -219,7 +202,6 @@ export const ChatThread = ({
   const [hasComposerValue, setHasComposerValue] = useState(false);
   const composerRef = useRef<PromptComposerHandle>(null);
   const { data: langMappings } = useGetLangsMappingQuery();
-  const applySetValue = useApplySetValue();
   const toneOptions = getToneOptions(t);
   const {
     attachments,
@@ -379,23 +361,42 @@ export const ChatThread = ({
                     );
                   } else if (response.type === "NAVIGATE") {
                     return (
-                      <Button
-                        data-cy="AIDrawerNavigate"
+                      <Box
                         key={`${promptZUID}-${responseIndex}`}
-                        variant="contained"
-                        sx={{ width: "fit-content" }}
-                        onClick={() => {
-                          enqueueAction({
-                            type: response.type,
-                            payload: {
-                              path: response.payload.path,
-                            },
-                          });
-                        }}
-                        endIcon={<ArrowForward fontSize="small" />}
+                        sx={{ display: "flex", flexDirection: "column" }}
                       >
-                        {t("shell.navigate")}
-                      </Button>
+                        {showInstructions && !!response.instruction && (
+                          <Box
+                            data-cy="AIDrawerInstruction"
+                            mb={1.25}
+                            maxWidth={160}
+                          >
+                            <AnimatedText
+                              text={response.instruction}
+                              animate={shouldAnimate && !isInCodeApp}
+                              onGrow={() =>
+                                scrollToEnd(scrollContainerRef.current)
+                              }
+                            />
+                          </Box>
+                        )}
+                        <Button
+                          data-cy="AIDrawerNavigate"
+                          variant="contained"
+                          sx={{ width: "fit-content" }}
+                          onClick={() => {
+                            enqueueAction({
+                              type: response.type,
+                              payload: {
+                                path: response.payload.path,
+                              },
+                            });
+                          }}
+                          endIcon={<ArrowForward fontSize="small" />}
+                        >
+                          {t("shell.navigate")}
+                        </Button>
+                      </Box>
                     );
                   } else if (response.type === "MESSAGE") {
                     return (
@@ -463,98 +464,39 @@ export const ChatThread = ({
                     );
                   }
 
-                  const showApply =
-                    response.type === "SET_VALUE" &&
-                    response.payload.refKey !== GENERATED_IMAGE_REF_KEY &&
-                    (!autoApply || !!manualApplyFor?.(response));
-
                   return (
-                    <Box
+                    <GeneratedValue
                       key={`${promptZUID}-${responseIndex}`}
-                      sx={{
-                        maxWidth: response.payload?.value?.startsWith("3-")
-                          ? "unset"
-                          : 160,
-                      }}
-                    >
-                      {response.payload.refKey && (
-                        <Typography
-                          variant="body3"
-                          fontWeight={600}
-                          color="text.disabled"
-                          sx={{
-                            mb: 1.25,
-                          }}
-                        >
-                          {response.payload.refKey}
-                        </Typography>
-                      )}
-                      {response.payload?.value?.startsWith("3-") ? (
-                        <GeneratedImage src={response.payload.value} />
-                      ) : (
-                        <AnimatedText
-                          key={`${promptZUID}-${responseIndex}`}
-                          text={response.payload.value}
-                          animate={shouldAnimate && !isInCodeApp}
-                          onGrow={() => scrollToEnd(scrollContainerRef.current)}
-                        />
-                      )}
-                      {showApply && response.type === "SET_VALUE" && (
-                        <Button
-                          data-cy="AIDrawerSetValue"
-                          variant="contained"
-                          sx={{ mt: 1.25 }}
-                          disabled={response.approval === "1"}
-                          onClick={() => {
-                            if (onManualApply) {
-                              onManualApply(response, promptZUID);
-                              return;
-                            }
-                            if (!urlChatZUID) return;
-                            // Stays applicable when the ref is not on the page.
-                            if (
-                              !applySetValue(
-                                response.payload.refKey,
-                                response.payload.value
-                              )
-                            ) {
-                              return;
-                            }
-
-                            updatePromptApprovalStatus({
-                              chatZUID: urlChatZUID,
-                              promptZUID,
-                              approval: "1",
-                            });
-                            // Optimistically mark only this response as approved
-                            // (not every SET_VALUE response for the prompt) so
-                            // applying one field doesn't silently disable Apply
-                            // on the prompt's other generated fields.
-                            // `prev` may no longer have this key if the chat
-                            // session was switched or cleared before this applies.
-                            setResponses((prev) => {
-                              const promptResponses = prev[promptZUID];
-                              if (!promptResponses) return prev;
-
-                              return {
-                                ...prev,
-                                [promptZUID]: promptResponses.map(
-                                  (promptResponse) =>
-                                    promptResponse === response
-                                      ? { ...promptResponse, approval: "1" }
-                                      : promptResponse
-                                ),
-                              };
-                            });
-                          }}
-                          startIcon={<AutoFixHighRounded fontSize="small" />}
-                        >
-                          {t("shell.applyAiSuggestion")}
-                        </Button>
-                      )}
-                    </Box>
+                      refKey={response.payload.refKey}
+                      value={response.payload.value}
+                      animate={shouldAnimate && !isInCodeApp}
+                      onGrow={() => scrollToEnd(scrollContainerRef.current)}
+                      footer={
+                        response.type === "SET_VALUE" && (
+                          <>
+                            {showInstructions && !!response.instruction && (
+                              <Box
+                                data-cy="AIDrawerInstruction"
+                                mt={1.25}
+                                maxWidth={160}
+                              >
+                                <AnimatedText
+                                  text={response.instruction}
+                                  animate={shouldAnimate && !isInCodeApp}
+                                  onGrow={() =>
+                                    scrollToEnd(scrollContainerRef.current)
+                                  }
+                                />
+                              </Box>
+                            )}
+                            {renderGeneratedValueFooter?.(response, promptZUID)}
+                          </>
+                        )
+                      }
+                    />
                   );
                 });
+
                 if (!onGenerateAltText) return turn;
 
                 // Follow-up chips come last in the turn, after its text.
@@ -723,33 +665,6 @@ export const ChatThread = ({
         }}
         in={settingsOpen}
       >
-        {!hideAutoApply && (
-          <FormGroup>
-            <FormControlLabel
-              sx={{
-                mx: 0,
-              }}
-              control={
-                <Switch
-                  data-cy="AIDrawerAutoApplyToggle"
-                  inputProps={{
-                    // @ts-expect-error data attribute
-                    "data-amp-track-id": "ai-drawer-auto-apply-toggle",
-                  }}
-                  size="small"
-                  checked={autoApply}
-                  onChange={(e) => setAutoApply(e.target.checked)}
-                />
-              }
-              label={
-                <Typography variant="subtitle2" color="text.secondary">
-                  {t("shell.autoApply")}
-                </Typography>
-              }
-            />
-          </FormGroup>
-        )}
-
         <Stack direction="row" gap={1} alignItems="center" mt={1}>
           <InputLabel sx={{ mb: 0 }}>{t("shell.language")}</InputLabel>
           <Tooltip title={t("shell.languageGenerationTooltip")} placement="top">

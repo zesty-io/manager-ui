@@ -40,6 +40,7 @@ import styles from "./Shell.less";
 import { LoadingShell } from "./LoadingShell";
 import { registerNavigate } from "../../../engine/navigator";
 import { AIDrawer } from "../../components/AIDrawer";
+import { isAIDrawerSupportedPath } from "../../../utility/isAIDrawerSupportedPath";
 import { useLocalStorage } from "react-use";
 import * as amplitude from "@amplitude/analytics-browser";
 import { sessionReplayPlugin } from "@amplitude/plugin-session-replay-browser";
@@ -266,11 +267,10 @@ export default memo(function Shell() {
                     <Route path="*" component={Missing} />
                   </Switch>
                 </Box>
-                {showAiDrawer && (
+                {showAiDrawer && isAIDrawerSupportedPath(pathname) && (
                   <AIDrawer
                     open={showAiDrawer}
                     onClose={() => setShowAiDrawer(false)}
-                    key={pathname}
                   />
                 )}
               </Box>

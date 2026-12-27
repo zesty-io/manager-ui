@@ -14,7 +14,6 @@ import {
   useGeminiGenerationMutation,
   useGetChatSessionLogQuery,
   useGetChatSessionsQuery,
-  useUpdatePromptApprovalStatusMutation,
 } from "../../services/mcp";
 import CloseIcon from "@mui/icons-material/Close";
 import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
@@ -28,15 +27,9 @@ import {
   ChatPrompt,
   ContentItemWithDirtyAndPublishing,
 } from "shell/services/types";
-import {
-  ChatThread,
-  ChatResponse,
-  GENERATED_IMAGE_REF_KEY,
-  scrollToEnd,
-} from "./ChatThread";
+import { ChatThread, ChatResponse, scrollToEnd } from "./ChatThread";
 import { PromptImage, toImageFileZUIDs } from "./attachments";
 import { toChatResponses } from "./parseResponse";
-import { useApplySetValue } from "./useApplySetValue";
 import { toAltTextEntry, useGenerateAltText } from "./useGenerateAltText";
 import { buildPromptRequest, buildSuggestionsRequest } from "./promptRequest";
 import { ChatHistory } from "./ChatHistory";
@@ -45,6 +38,7 @@ import {
   isContentMetaPath,
   isBlocksPath,
   isCodeAppPath,
+  isAIDrawerSupportedPath,
 } from "utility/isAIDrawerSupportedPath";
 
 // `altTextPromptLabel` stands in for the server's own English prompt on a
@@ -133,13 +127,12 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
   // subtree until ready; child components use bare useTranslation() with
   // qualified keys (t("shell.key")) once it's in the store.
   const { t } = useTranslation("shell");
-  const { pathname, search } = useLocation();
+  const { pathname } = useLocation();
   const isInContentApp = isContentAppPath(pathname);
   const isInContentMeta = isContentMetaPath(pathname);
   const isInBlocks = isBlocksPath(pathname);
   const isInCodeApp = isCodeAppPath(pathname);
-  const isEnabled =
-    isInContentApp || isInContentMeta || isInBlocks || isInCodeApp;
+  const isEnabled = isAIDrawerSupportedPath(pathname);
   const user = useSelector((state: AppState) => state.user);
   const { data: roles } = useGetUsersRolesQuery(undefined, {
     skip: !isEnabled,
@@ -156,21 +149,12 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
       state.content[itemZUID] as ContentItemWithDirtyAndPublishing
   );
 
-  const chatStorageKey = `ai-drawer-${pathname}-chatZUID`;
-  const [urlChatZUID, setUrlChatZUID, removeUrlChatZUID] = useLocalStorage<
-    string | undefined
-  >(chatStorageKey, undefined);
+  const [activeChatZUID, setActiveChatZUID, removeActiveChatZUID] =
+    useLocalStorage<string | undefined>("ai-drawer-chatZUID", undefined);
   const [responses, setResponses] = useState<Record<string, ChatResponse[]>>(
     {}
   );
-  // Mirrors `responses` for effects that need to read the latest value
-  // without depending on it directly — `responses` changes on every
-  // approval update, which would otherwise re-trigger those effects.
-  const responsesRef = useRef(responses);
-  responsesRef.current = responses;
   const [composerSeed, setComposerSeed] = useState("");
-
-  const [autoApply, setAutoApply] = useState(false);
 
   const [selectedLanguage, setSelectedLanguage] = useState({
     label: "English (United States)",
@@ -189,9 +173,9 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
     isFetching: isFetchingChatSessionLog,
     isError: isChatSessionLogError,
   } = useGetChatSessionLogQuery(
-    { chatZUID: urlChatZUID },
+    { chatZUID: activeChatZUID },
     {
-      skip: !urlChatZUID || !open,
+      skip: !activeChatZUID || !open,
     }
   );
   // The hook's own `isLoading` stays false when switching sessions, since RTK
@@ -200,61 +184,50 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
   // missing data for the session actually on screen right now.
   const isChatSessionLogUnresolved =
     isFetchingChatSessionLog && currentChatSessionLog === undefined;
-  const [updatePromptApprovalStatus] = useUpdatePromptApprovalStatusMutation();
-  const applySetValue = useApplySetValue();
   const dispatch = useDispatch();
   const { generate: generateAltText, isLoading: isGeneratingAltText } =
     useGenerateAltText();
   // The chat on screen now, for a reply that lands after the user left it.
-  const urlChatZUIDRef = useRef(urlChatZUID);
-  urlChatZUIDRef.current = urlChatZUID;
+  const activeChatZUIDRef = useRef(activeChatZUID);
+  activeChatZUIDRef.current = activeChatZUID;
   const {
     data: chatSessions,
     isLoading: isLoadingChatSessions,
+    isFetching: isFetchingChatSessions,
     refetch: refetchChatSessions,
   } = useGetChatSessionsQuery(undefined, { skip: !isEnabled });
   const [isStartingNewChat, setIsStartingNewChat] = useState(false);
 
-  const relevantChatSessions = useMemo(() => {
-    if (!chatSessions) return [];
-
-    return chatSessions.filter(
-      (session) => session.referer === window.location.href
-    );
-  }, [chatSessions, pathname, search]);
-
-  // Guards against re-firing the auto-select effect below (e.g. on "back to history").
-  const hasAutoSelectedLatestSessionRef = useRef(false);
-  useEffect(() => {
-    hasAutoSelectedLatestSessionRef.current = false;
-  }, [pathname]);
-
-  // Auto-open the latest session when there's no cached chatZUID for this page.
+  // A stored chat that no longer exists (or can't load) would show a broken
+  // thread, so fall back to a new chat. Skipped while a live reply is landing,
+  // since a brand new chat isn't in the sessions list yet.
   useEffect(() => {
     if (
-      hasAutoSelectedLatestSessionRef.current ||
-      urlChatZUID ||
-      isStartingNewChat ||
+      !activeChatZUID ||
       isLoadingChatSessions ||
-      !relevantChatSessions.length
+      isFetchingChatSessions ||
+      !chatSessions ||
+      isAwaitingLiveResponseRef.current
     ) {
       return;
     }
 
-    hasAutoSelectedLatestSessionRef.current = true;
+    const isMissingSession = !chatSessions.some(
+      (session) => session.chatZuid === activeChatZUID
+    );
 
-    const mostRecentSession = [...relevantChatSessions].sort(
-      (a, b) =>
-        new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-    )[0];
+    if (!isMissingSession && !isChatSessionLogError) return;
 
-    setUrlChatZUID(mostRecentSession.chatZuid);
+    removeActiveChatZUID();
+    setResponses({});
+    setIsStartingNewChat(true);
   }, [
-    urlChatZUID,
-    isStartingNewChat,
+    activeChatZUID,
+    chatSessions,
     isLoadingChatSessions,
-    relevantChatSessions,
-    setUrlChatZUID,
+    isFetchingChatSessions,
+    isChatSessionLogError,
+    removeActiveChatZUID,
   ]);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -273,10 +246,10 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
     isChatSessionLogUnresolved && !isAwaitingLiveResponseRef.current;
 
   const showChatThread =
-    Boolean(urlChatZUID) ||
+    Boolean(activeChatZUID) ||
     isStartingNewChat ||
-    (!isLoadingChatSessions && !relevantChatSessions.length);
-  const hasOtherChatSessions = relevantChatSessions.length > 0;
+    (!isLoadingChatSessions && !chatSessions?.length);
+  const hasOtherChatSessions = chatSessions?.length > 0;
 
   const drawerTitle = useMemo(() => {
     if (!showChatThread) {
@@ -303,9 +276,9 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
       return t("shell.aiAssistantBeta");
     }
 
-    if (urlChatZUID) {
-      const activeSession = relevantChatSessions.find(
-        (session) => session.chatZuid === urlChatZUID
+    if (activeChatZUID) {
+      const activeSession = chatSessions?.find(
+        (session) => session.chatZuid === activeChatZUID
       );
       return activeSession?.title || t("shell.untitledChat");
     }
@@ -323,8 +296,8 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
     contentModels,
     modelZUID,
     item,
-    urlChatZUID,
-    relevantChatSessions,
+    activeChatZUID,
+    chatSessions,
     hasOtherChatSessions,
     t,
   ]);
@@ -345,11 +318,11 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
     // Don't snap back if the user has since navigated away from the session this response was for.
     if (
       isRequestAbandonedRef.current ||
-      urlChatZUID !== requestedChatZUIDRef.current
+      activeChatZUID !== requestedChatZUIDRef.current
     )
       return;
 
-    setUrlChatZUID((prev) =>
+    setActiveChatZUID((prev) =>
       prev === aiResponse.chatZuid ? prev : aiResponse.chatZuid
     );
 
@@ -364,8 +337,8 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
     }
   }, [
     aiResponse,
-    urlChatZUID,
-    setUrlChatZUID,
+    activeChatZUID,
+    setActiveChatZUID,
     chatSessions,
     refetchChatSessions,
   ]);
@@ -392,86 +365,8 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
 
   // Once a real chat is active, the "force new chat" override is no longer relevant
   useEffect(() => {
-    if (urlChatZUID) setIsStartingNewChat(false);
-  }, [urlChatZUID]);
-
-  // Auto-applies AI responses to the editor when available
-  useEffect(() => {
-    if (!autoApply || !urlChatZUID) return;
-    if (!latestPromptZUIDs.size) return;
-
-    // Reads the latest `responses` via the ref (instead of depending on
-    // `responses` directly) and skips already-approved responses, so this
-    // effect is safe to re-run after the `setResponses` call below without
-    // re-enqueueing the same action or re-sending the approval PATCH.
-    // A single log delta can surface more than one new prompt ZUID (e.g. a
-    // batch update), so every entry in the set needs to be applied, not just
-    // the first.
-    const approvedPromptZUIDs: string[] = [];
-    const appliedResponses = new Set<ChatResponse>();
-
-    latestPromptZUIDs.forEach((promptZUID) => {
-      const promptResponses = responsesRef.current[promptZUID];
-      if (!promptResponses) return;
-
-      const unappliedSetValueResponses = promptResponses.filter(
-        (response): response is Extract<ChatResponse, { type: "SET_VALUE" }> =>
-          response.type === "SET_VALUE" &&
-          response.approval !== "1" &&
-          // Shown only: there is no field to put it in.
-          response.payload.refKey !== GENERATED_IMAGE_REF_KEY
-      );
-      if (!unappliedSetValueResponses.length) return;
-
-      // Side effects run here, outside the state updater below — a
-      // `setResponses` updater can run more than once per call (e.g. React 18
-      // Strict Mode double-invokes it in development to surface impurities),
-      // which would otherwise double-enqueue the action and double-PATCH.
-      unappliedSetValueResponses.forEach((response) => {
-        // A ref that is not on the page is skipped: no approval PATCH, and
-        // the response stays unapplied.
-        if (!applySetValue(response.payload.refKey, response.payload.value)) {
-          return;
-        }
-
-        updatePromptApprovalStatus({
-          chatZUID: urlChatZUID,
-          promptZUID,
-          approval: "1",
-        });
-        appliedResponses.add(response);
-      });
-
-      approvedPromptZUIDs.push(promptZUID);
-    });
-
-    if (!appliedResponses.size) return;
-
-    // Optimistically mark as approved so the button disables immediately
-    // without waiting for a re-fetch (mirrors the manual Apply button behavior).
-    setResponses((previousResponses) => {
-      const nextResponses = { ...previousResponses };
-
-      approvedPromptZUIDs.forEach((promptZUID) => {
-        const currentPromptResponses = nextResponses[promptZUID];
-        if (!currentPromptResponses) return;
-
-        nextResponses[promptZUID] = currentPromptResponses.map((response) =>
-          appliedResponses.has(response)
-            ? { ...response, approval: "1" }
-            : response
-        );
-      });
-
-      return nextResponses;
-    });
-  }, [
-    autoApply,
-    latestPromptZUIDs,
-    urlChatZUID,
-    updatePromptApprovalStatus,
-    applySetValue,
-  ]);
+    if (activeChatZUID) setIsStartingNewChat(false);
+  }, [activeChatZUID]);
 
   useEffect(() => {
     scrollToEnd(scrollContainerRef.current);
@@ -519,7 +414,7 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
     isChatSessionLogUnresolved,
     isChatSessionLogError,
     chatSessionLog,
-    urlChatZUID,
+    activeChatZUID,
   ]);
 
   // The mutation can succeed without the response ever becoming visible
@@ -557,7 +452,7 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
       const trimmedPrompt = newPrompt.trim();
 
       isAwaitingLiveResponseRef.current = true;
-      requestedChatZUIDRef.current = urlChatZUID;
+      requestedChatZUIDRef.current = activeChatZUID;
       isRequestAbandonedRef.current = false;
       geminiGenerate(
         buildPromptRequest({
@@ -567,7 +462,7 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
           modelZUID,
           itemZUID,
           roleZUID: userRole.role.ZUID,
-          chatZUID: urlChatZUID,
+          chatZUID: activeChatZUID,
           imageFileZUIDs: toImageFileZUIDs(images),
         })
       );
@@ -592,14 +487,14 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
       modelZUID,
       selectedLanguage.value,
       selectedTone.value,
-      urlChatZUID,
+      activeChatZUID,
       userRole,
     ]
   );
 
   const handleGenerateSuggestions = useCallback(
     (sourcePrompt: string) => {
-      if (!urlChatZUID && !userRole?.role?.ZUID) return;
+      if (!activeChatZUID && !userRole?.role?.ZUID) return;
 
       const normalizedPrompt = sourcePrompt ? sourcePrompt.trim() : "";
       const promptValue = normalizedPrompt
@@ -607,12 +502,12 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
         : t("shell.generateSuggestionsDefaultPrompt");
 
       isAwaitingLiveResponseRef.current = true;
-      requestedChatZUIDRef.current = urlChatZUID;
+      requestedChatZUIDRef.current = activeChatZUID;
       isRequestAbandonedRef.current = false;
       geminiGenerate(
         buildSuggestionsRequest({
           prompt: promptValue,
-          chatZUID: urlChatZUID,
+          chatZUID: activeChatZUID,
           roleZUID: userRole?.role?.ZUID,
         })
       );
@@ -629,7 +524,7 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
       }));
       setComposerSeed("");
     },
-    [geminiGenerate, urlChatZUID, userRole, t]
+    [geminiGenerate, activeChatZUID, userRole, t]
   );
 
   // Shown locally at once. When the server logged the turn, a refetch then
@@ -637,13 +532,13 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
   // turn stays.
   const handleGenerateAltText = useCallback(
     async (fileZuid: string, prompt: string) => {
-      const chatZUID = urlChatZUID;
+      const chatZUID = activeChatZUID;
       const result = await generateAltText({
         fileZuid,
         context: prompt,
         chatZuid: chatZUID,
       });
-      if (urlChatZUIDRef.current !== chatZUID) return;
+      if (activeChatZUIDRef.current !== chatZUID) return;
 
       setResponses((prev) => ({
         ...prev,
@@ -662,7 +557,7 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
         );
       }
     },
-    [dispatch, generateAltText, urlChatZUID, t]
+    [dispatch, generateAltText, activeChatZUID, t]
   );
 
   // Resets the live-response flag too, so it can't leak into the next session
@@ -677,9 +572,9 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
       abandonRequest();
       setResponses({});
       setComposerSeed("");
-      setUrlChatZUID(chatZUID);
+      setActiveChatZUID(chatZUID);
     },
-    [abandonRequest, setUrlChatZUID]
+    [abandonRequest, setActiveChatZUID]
   );
 
   const handleStartNewChat = useCallback(() => {
@@ -691,21 +586,17 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
 
   const handleClearChat = useCallback(() => {
     abandonRequest();
-    // Prevent the auto-select effect from immediately reopening this session.
-    hasAutoSelectedLatestSessionRef.current = true;
-    removeUrlChatZUID();
+    removeActiveChatZUID();
     setResponses({});
-  }, [abandonRequest, removeUrlChatZUID]);
+  }, [abandonRequest, removeActiveChatZUID]);
 
   const handleBackToHistory = useCallback(() => {
     abandonRequest();
-    // Prevent the auto-select effect from immediately reopening this session.
-    hasAutoSelectedLatestSessionRef.current = true;
-    removeUrlChatZUID();
+    removeActiveChatZUID();
     setResponses({});
     setComposerSeed("");
     setIsStartingNewChat(false);
-  }, [abandonRequest, removeUrlChatZUID]);
+  }, [abandonRequest, removeActiveChatZUID]);
 
   if (!isEnabled) return <></>;
 
@@ -785,17 +676,13 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
       </Box>
       {showChatThread ? (
         <ChatThread
+          showInstructions
           responses={responses}
-          setResponses={setResponses}
           latestPromptZUIDs={latestPromptZUIDs}
-          autoApply={autoApply}
-          setAutoApply={setAutoApply}
           isInCodeApp={isInCodeApp}
           isLoading={isLoading || isGeneratingAltText}
           isLoadingChatSessionLog={isLoadingChatSessionLog}
-          urlChatZUID={urlChatZUID}
           onClearChat={handleClearChat}
-          updatePromptApprovalStatus={updatePromptApprovalStatus}
           composerSeed={composerSeed}
           setComposerSeed={setComposerSeed}
           selectedLanguage={selectedLanguage}
@@ -809,7 +696,7 @@ const AIDrawerInner = ({ open, onClose }: AIDrawerProps) => {
         />
       ) : (
         <ChatHistory
-          sessions={relevantChatSessions}
+          sessions={chatSessions ?? []}
           isLoading={isLoadingChatSessions}
           onSelectSession={handleSelectChatSession}
           onNewChat={handleStartNewChat}
