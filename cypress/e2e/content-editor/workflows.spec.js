@@ -1,5 +1,3 @@
-import ContentItemPage from "./pages/ContentItemPage";
-
 const NOW = Date.now();
 
 const TITLES = {
@@ -72,10 +70,9 @@ describe("Content Item Workflows", { retries: 0 }, () => {
     // Intercept must be registered before the click that fires the PUT.
     cy.intercept("PUT", "**/labels/*").as("updateLabel");
 
-    ContentItemPage.elements.versionSelector().should("exist").click();
-    ContentItemPage.elements.addWorkflowStatusLabel().should("exist").click();
-    ContentItemPage.elements
-      .workflowStatusLabelOption()
+    cy.getBySelector("VersionSelector").should("exist").click();
+    cy.getBySelector("AddWorkflowStatusLabel").should("exist").click();
+    cy.getBySelector("WorkflowStatusLabelOption")
       .contains(TITLES.testLabel)
       .should("exist")
       .click({ force: true });
@@ -88,26 +85,22 @@ describe("Content Item Workflows", { retries: 0 }, () => {
 
     cy.reload();
 
-    ContentItemPage.elements.versionSelector().should("exist").click();
-    ContentItemPage.elements
-      .versionItem()
+    cy.getBySelector("VersionSelector").should("exist").click();
+    cy.getBySelector("VersionItem")
       .first()
       .within(() => {
-        ContentItemPage.elements
-          .activeWorkflowStatusLabel()
-          .should("have.length", 1);
+        cy.getBySelector("ActiveWorkflowStatusLabel").should("have.length", 1);
       });
 
     cy.get("body").type("{esc}");
   });
 
   it("Cannot add a workflow label when role has no permission", () => {
-    ContentItemPage.elements.versionSelector().should("exist").click();
-    ContentItemPage.elements.addWorkflowStatusLabel().should("exist").click();
+    cy.getBySelector("VersionSelector").should("exist").click();
+    cy.getBySelector("AddWorkflowStatusLabel").should("exist").click();
     // Click the label the test user lacks permission to add (deterministic, by
     // name) — .first() was non-deterministic and often landed on an addable label.
-    ContentItemPage.elements
-      .workflowStatusLabelOption()
+    cy.getBySelector("WorkflowStatusLabelOption")
       .contains(TITLES.noPermissionLabel)
       .should("exist")
       .click({ force: true });
@@ -116,33 +109,24 @@ describe("Content Item Workflows", { retries: 0 }, () => {
 
     cy.reload();
 
-    ContentItemPage.elements.versionSelector().should("exist").click();
-    ContentItemPage.elements
-      .versionItem()
+    cy.getBySelector("VersionSelector").should("exist").click();
+    cy.getBySelector("VersionItem")
       .first()
       .within(() => {
-        ContentItemPage.elements
-          .activeWorkflowStatusLabel()
-          .should("have.length", 1);
+        cy.getBySelector("ActiveWorkflowStatusLabel").should("have.length", 1);
       });
 
     cy.get("body").type("{esc}");
   });
 
   it("Cannot publish a content item if label with allowPublish is missing", () => {
-    ContentItemPage.elements
-      .publishItemButton()
+    cy.getBySelector("PublishButton").should("exist").click({ force: true });
+    cy.getBySelector("ConfirmPublishButton")
       .should("exist")
       .click({ force: true });
-    ContentItemPage.elements
-      .confirmPublishItemButton()
-      .should("exist")
-      .click({ force: true });
-    ContentItemPage.elements
-      .toast()
-      .contains(
-        `Cannot Publish: "${ITEM?.web?.metaTitle}". Does not have a status that allows publishing`
-      );
+    cy.getBySelector("toast").contains(
+      `Cannot Publish: "${ITEM?.web?.metaTitle}". Does not have a status that allows publishing`
+    );
   });
 
   it("Can publish a content item if label with allowPublish is applied", () => {
@@ -150,10 +134,9 @@ describe("Content Item Workflows", { retries: 0 }, () => {
     cy.intercept("PUT", "**/labels/*").as("updateLabel");
 
     cy.reload();
-    ContentItemPage.elements.versionSelector().should("exist").click();
-    ContentItemPage.elements.addWorkflowStatusLabel().should("exist").click();
-    ContentItemPage.elements
-      .workflowStatusLabelOption()
+    cy.getBySelector("VersionSelector").should("exist").click();
+    cy.getBySelector("AddWorkflowStatusLabel").should("exist").click();
+    cy.getBySelector("WorkflowStatusLabelOption")
       .contains(TITLES.publishLabel)
       .should("exist")
       .click({ force: true });
@@ -168,8 +151,8 @@ describe("Content Item Workflows", { retries: 0 }, () => {
 
     cy.intercept("POST", "**/items/*/publishings").as("publishItem");
 
-    ContentItemPage.elements.publishItemButton().should("exist").click();
-    ContentItemPage.elements.confirmPublishItemButton().should("exist").click();
+    cy.getBySelector("PublishButton").should("exist").click();
+    cy.getBySelector("ConfirmPublishButton").should("exist").click();
 
     // Wait for the publish to persist, then reload so the indicator reads the
     // fresh published state — it intermittently failed to render off the live
@@ -180,6 +163,6 @@ describe("Content Item Workflows", { retries: 0 }, () => {
 
     cy.reload();
 
-    ContentItemPage.elements.contentPublishedIndicator().should("exist");
+    cy.getBySelector("ContentPublishedIndicator").should("exist");
   });
 });
