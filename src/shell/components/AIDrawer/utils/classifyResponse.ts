@@ -5,7 +5,7 @@ export type Classification =
   | { kind: "html" | "markdown" | "text" }
   // `code` is the text to show and copy (fence stripped); language is a Monaco id.
   | { kind: "code"; language: string; code: string }
-  // Prose around one or more fenced blocks; text segments are classified on their own.
+  // Prose around one or more fenced blocks; text segments may be Markdown.
   | { kind: "mixed"; segments: Segment[] };
 
 export type Segment =

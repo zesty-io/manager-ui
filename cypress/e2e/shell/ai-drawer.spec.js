@@ -636,6 +636,37 @@ describe("AI drawer", () => {
         cy.get("@writeText").should("have.been.calledWith", js);
       });
 
+      it("renders Markdown around a fenced block", () => {
+        const css = "body{color:red}";
+        openDrawerWithReply(
+          JSON.stringify([
+            {
+              type: "SYSTEM_OUTPUT",
+              payload: {
+                value:
+                  "### Steps\n\n1. Open **Code**\n2. Add a `<div>`\n\n---\n\n```css\n" +
+                  css +
+                  "\n```",
+              },
+            },
+          ])
+        );
+
+        cy.getBySelector("AIDrawerFormattedHtml").within(() => {
+          cy.get("h3").should("have.text", "Steps");
+          cy.get("li").should("have.length", 2);
+          cy.get("strong").should("have.text", "Code");
+          cy.get("code").should("have.text", "<div>");
+        });
+        cy.getBySelector("AIDrawerFormattedCode")
+          .find(".monaco-editor")
+          .should("exist");
+
+        stubClipboard();
+        cy.getBySelector("AIDrawerCopyButton").click();
+        cy.get("@writeText").should("have.been.calledWith", css);
+      });
+
       it("falls back to plaintext for an unsupported language", () => {
         const php = "<?php echo 1;";
         openDrawerWithReply(codeReply("```php\n" + php + "\n```"));

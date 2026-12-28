@@ -5,7 +5,11 @@ import { CopyButton } from "./CopyButton";
 import { getRefRegistry } from "../../../../engine/refRegistry";
 import { classifyResponse } from "../utils/classifyResponse";
 import { FormattedCode } from "./FormattedCode";
-import { escapeUnknownTags, markdownToHtml } from "../utils/markdown";
+import {
+  escapeUnknownTags,
+  isMarkdown,
+  markdownToHtml,
+} from "../utils/markdown";
 import {
   FormattedHtml,
   hasVisibleContent,
@@ -19,6 +23,36 @@ type FormattedResponseProps = {
   onGrow?: () => void;
   // Width cap for the plain text path; formatted views are uncapped.
   textMaxWidth?: number;
+};
+
+// Null when there is nothing visible left to preview.
+const toPreviewHtml = (value: string, isMarkdownValue: boolean) => {
+  const converted = escapeUnknownTags(
+    isMarkdownValue ? markdownToHtml(value) : value
+  );
+  return hasVisibleContent(sanitizeHtml(converted)) ? converted : null;
+};
+
+type ProseSegmentProps = {
+  value: string;
+  textMaxWidth?: number;
+};
+
+// A fenced reply is Markdown, so its prose skips the HTML check: a tag named in
+// inline code (`<div>`) would otherwise be rendered as an element.
+const ProseSegment = ({ value, textMaxWidth }: ProseSegmentProps) => {
+  const html = useMemo(
+    () => (isMarkdown(value) ? toPreviewHtml(value, true) : null),
+    [value]
+  );
+
+  return html === null ? (
+    <Box sx={{ maxWidth: textMaxWidth ?? "unset" }}>
+      <AnimatedText text={value} animate={false} />
+    </Box>
+  ) : (
+    <FormattedHtml html={html} />
+  );
 };
 
 export const FormattedResponse = ({
@@ -41,11 +75,7 @@ export const FormattedResponse = ({
     const { kind } = classification;
     if (kind !== "html" && kind !== "markdown") return null;
 
-    const converted = escapeUnknownTags(
-      kind === "markdown" ? markdownToHtml(value) : value
-    );
-
-    return hasVisibleContent(sanitizeHtml(converted)) ? converted : null;
+    return toPreviewHtml(value, kind === "markdown");
   }, [classification, value]);
 
   if (classification.kind === "code") {
@@ -70,10 +100,11 @@ export const FormattedResponse = ({
               <CopyButton value={segment.code} />
             </Box>
           ) : (
-            // Prose around code stays plain, so inline `code` doesn't turn it into a boxed preview.
-            <Box key={index} sx={{ maxWidth: textMaxWidth ?? "unset" }}>
-              <AnimatedText text={segment.value} animate={false} />
-            </Box>
+            <ProseSegment
+              key={index}
+              value={segment.value}
+              textMaxWidth={textMaxWidth}
+            />
           )
         )}
       </Box>
