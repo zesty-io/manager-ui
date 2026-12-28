@@ -3,7 +3,7 @@ name: review-code
 description: "Run the code reviewer locally (bugs, security, performance, CLAUDE.md red flags) on a PR or the current branch. Shows findings in the session and saves them under the gitignored .reviews/ folder. Never posts to GitHub. Invoke as /review-code [PR number]."
 ---
 
-Runs the review prompt in `.claude/skills/review-code/prompt.md`. CI's code review (`ai-code-review.yml`) now runs the shared prompt from `zesty-io/ai-agents` instead, so the two can differ. Read-only toward GitHub: never post comments or reviews.
+Runs the review prompt in `.claude/skills/review-code/prompt.md`. CI's code review (`ai-code-review.yml`) now runs the shared prompt from `zesty-io/agents` instead, so the two can differ. Read-only toward GitHub: never post comments or reviews.
 
 ## 0. Preflight
 

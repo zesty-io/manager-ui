@@ -1,4 +1,4 @@
-# Runs the shared Sentry triage and auto-fix from zesty-io/ai-agents (see its README). Needs the org's reader App
+# Runs the shared Sentry triage and auto-fix from zesty-io/agents (see its README). Needs the org's reader App
 # (AI_AGENTS_APP_CLIENT_ID / AI_AGENTS_APP_PRIVATE_KEY), the two secrets below, and a v1 tag there.
 name: "AI: Sentry Triage & Auto-Fix"
 
@@ -33,11 +33,11 @@ jobs:
           client-id: ${{ vars.AI_AGENTS_APP_CLIENT_ID }}
           private-key: ${{ secrets.AI_AGENTS_APP_PRIVATE_KEY }}
           owner: zesty-io
-          repositories: ai-agents
+          repositories: agents
           permission-contents: read
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          repository: zesty-io/ai-agents
+          repository: zesty-io/agents
           ref: v1
           token: ${{ steps.shared-token.outputs.token }}
           path: .ai-agents
