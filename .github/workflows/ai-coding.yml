@@ -1,5 +1,5 @@
 # Runs the shared coding agent from zesty-io/ai-agents (see its README). Needs the org's reader App
-# (AI_AGENTS_APP_CLIENT_ID / AI_AGENTS_APP_PRIVATE_KEY), the coding App below, the org secret ANTHROPIC_API_KEY, the ai-code label, and a v1 tag there.
+# (AI_AGENTS_APP_CLIENT_ID / AI_AGENTS_APP_PRIVATE_KEY), the coding App below, the org secret ANTHROPIC_API_KEY, the agent: build label, and a v1 tag there.
 name: "AI: Coding Agent"
 
 on:
@@ -14,7 +14,7 @@ jobs:
   check:
     # Cheap filters first; check confirms the rest (write access, the agent's own PR, rounds).
     if: >-
-      (github.event_name == 'issues' && github.event.label.name == 'ai-code') ||
+      (github.event_name == 'issues' && github.event.label.name == 'agent: build') ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
        startsWith(github.event.comment.body, '@zesty-agent address'))
     runs-on: ubuntu-latest
