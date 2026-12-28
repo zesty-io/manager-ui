@@ -1,5 +1,5 @@
 # Runs the shared coding agent from zesty-io/ai-agents (see its README). Needs the org's reader App
-# (AI_AGENTS_APP_CLIENT_ID / AI_AGENTS_APP_PRIVATE_KEY), the coding App and API key below, the ai-code label, and a v1 tag there.
+# (AI_AGENTS_APP_CLIENT_ID / AI_AGENTS_APP_PRIVATE_KEY), the coding App below, the org secret ANTHROPIC_API_KEY, the ai-code label, and a v1 tag there.
 name: "AI: Coding Agent"
 
 on:
@@ -83,7 +83,7 @@ jobs:
         with:
           stage: run
           context: ${{ needs.check.outputs.context }}
-          api_key: ${{ secrets.AI_API_KEY_CODING }}
+          api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           setup_command: npm ci --legacy-peer-deps
           allowed_commands: "Bash(npm run lint:*),Bash(npx tsc:*),Bash(npx eslint:*),Bash(node scripts/lint-i18n-locales.js:*),Bash(npm run i18n:extract:*)"
 

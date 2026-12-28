@@ -1,5 +1,5 @@
 # Runs the shared issue triage from zesty-io/ai-agents (see its README). Needs the org's reader App
-# (AI_AGENTS_APP_CLIENT_ID / AI_AGENTS_APP_PRIVATE_KEY), its API key secret below, and a v1 tag there.
+# (AI_AGENTS_APP_CLIENT_ID / AI_AGENTS_APP_PRIVATE_KEY), the org secret ANTHROPIC_API_KEY, and a v1 tag there.
 name: "AI: Issue Triage"
 
 on:
@@ -36,4 +36,4 @@ jobs:
           persist-credentials: false
       - uses: ./.ai-agents/actions/issue-triage
         with:
-          api_key: ${{ secrets.AI_API_KEY_TRIAGE }}
+          api_key: ${{ secrets.ANTHROPIC_API_KEY }}

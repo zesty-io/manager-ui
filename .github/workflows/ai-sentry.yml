@@ -44,7 +44,7 @@ jobs:
           persist-credentials: false
       - uses: ./.ai-agents/actions/sentry-fix
         with:
-          api_key: ${{ secrets.AI_API_KEY_SENTRY }}
+          api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           sentry_auth_token: ${{ secrets.SENTRY_AUTH_TOKEN }}
           issue_number: ${{ inputs.issue_number || github.event.issue.number }}
           base_branch: dev

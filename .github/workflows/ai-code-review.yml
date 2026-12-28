@@ -1,5 +1,5 @@
 # Runs the shared code review from zesty-io/ai-agents (see its README). Needs the org's reader App
-# (AI_AGENTS_APP_CLIENT_ID / AI_AGENTS_APP_PRIVATE_KEY), its API key secret below, and a v1 tag there.
+# (AI_AGENTS_APP_CLIENT_ID / AI_AGENTS_APP_PRIVATE_KEY), the org secret ANTHROPIC_API_KEY, and a v1 tag there.
 name: "AI: Code Review"
 
 on:
@@ -41,5 +41,5 @@ jobs:
           persist-credentials: false
       - uses: ./.ai-agents/actions/code-review
         with:
-          api_key: ${{ secrets.AI_API_KEY_REVIEW }}
+          api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           allowed_bots: "github-actions,zesty-coding-agent" # Sentry fix PRs and the coding agent's PRs
