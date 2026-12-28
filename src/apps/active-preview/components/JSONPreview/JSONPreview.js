@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import ReactJson from "react-json-view";
+import { Box } from "@mui/material";
 
-import styles from "./JSONPreview.less";
 export function JSONPreview(props) {
   const [json, setJson] = useState({});
 
@@ -23,8 +23,8 @@ export function JSONPreview(props) {
   }, [props.src]);
 
   return (
-    <div className={styles.JSONPreview}>
+    <Box sx={{ bgcolor: "common.white", height: "100%", overflow: "auto" }}>
       <ReactJson src={json} />
-    </div>
+    </Box>
   );
 }

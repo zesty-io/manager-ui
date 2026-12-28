@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from "uuid";
-import { API_ENDPOINTS } from "../../../support/api";
+import { API_ENDPOINTS } from "../../support/api";
 
 const options = { timeout: 15000 };
 const forceClick = { force: true };
