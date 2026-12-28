@@ -27,12 +27,15 @@ import {
   ChatPrompt,
   ContentItemWithDirtyAndPublishing,
 } from "shell/services/types";
-import { ChatThread, ChatResponse, scrollToEnd } from "./ChatThread";
-import { PromptImage, toImageFileZUIDs } from "./attachments";
-import { toChatResponses } from "./parseResponse";
-import { toAltTextEntry, useGenerateAltText } from "./useGenerateAltText";
-import { buildPromptRequest, buildSuggestionsRequest } from "./promptRequest";
-import { ChatHistory } from "./ChatHistory";
+import { ChatThread, ChatResponse, scrollToEnd } from "./components/ChatThread";
+import { PromptImage, toImageFileZUIDs } from "./utils/attachments";
+import { toChatResponses } from "./utils/parseResponse";
+import { toAltTextEntry, useGenerateAltText } from "./hooks/useGenerateAltText";
+import {
+  buildPromptRequest,
+  buildSuggestionsRequest,
+} from "./utils/promptRequest";
+import { ChatHistory } from "./components/ChatHistory";
 import {
   isContentAppPath,
   isContentMetaPath,

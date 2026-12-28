@@ -5,10 +5,10 @@ import {
   useLazyGetBinGroupsQuery,
   useLazyGetBinsQuery,
   useUploadFileMutation,
-} from "../../services/mediaManager";
-import { Bin } from "../../services/types";
-import { AppState } from "../../store/types";
-import { PromptImage } from "./attachments";
+} from "../../../services/mediaManager";
+import { Bin } from "../../../services/types";
+import { AppState } from "../../../store/types";
+import { PromptImage } from "../utils/attachments";
 
 // Prompt images land here, at the root of the instance's default bin, rather
 // than among the site's own media at the bin root.

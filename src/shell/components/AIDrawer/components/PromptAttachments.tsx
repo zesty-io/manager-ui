@@ -14,8 +14,8 @@ import {
   PromptAttachment,
   PromptImage,
   validateAttachments,
-} from "./attachments";
-import { useAttachmentUpload } from "./useAttachmentUpload";
+} from "../utils/attachments";
+import { useAttachmentUpload } from "../hooks/useAttachmentUpload";
 
 const REFUSAL_KEYS: Record<AttachmentRefusalReason, string> = {
   count: "shell.aiAttachTooMany",

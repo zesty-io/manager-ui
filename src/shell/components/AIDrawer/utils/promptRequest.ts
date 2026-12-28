@@ -1,4 +1,4 @@
-import { getRefRegistry } from "../../../engine/refRegistry";
+import { getRefRegistry } from "../../../../engine/refRegistry";
 import { suggestionSystemInstruction } from "./systemInstructions";
 
 const TEMPERATURE = 0.5;
