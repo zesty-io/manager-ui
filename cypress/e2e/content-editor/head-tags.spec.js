@@ -13,6 +13,18 @@ function cleanAllHeadTags() {
   });
 }
 
+function selectDraftType(type) {
+  cy.getBySelector("newTagCard")
+    .last()
+    .find(".MuiSelect-select")
+    .click({ force: true });
+
+  cy.get("[role=presentation]")
+    .last()
+    .find(`[data-value="${type}"]`)
+    .click({ force: true });
+}
+
 describe("Head Tags", () => {
   before(() => {
     cleanAllHeadTags();
@@ -38,15 +50,7 @@ describe("Head Tags", () => {
 
     cy.contains("Create Head Tag").should("exist").should("be.enabled").click();
 
-    cy.getBySelector("newTagCard")
-      .last()
-      .find(".MuiSelect-select")
-      .click({ force: true });
-
-    cy.get("[role=presentation]")
-      .last()
-      .find('[data-value="script"]')
-      .click({ force: true });
+    selectDraftType("script");
 
     cy.getBySelector("newTagCard")
       .last()
@@ -64,6 +68,11 @@ describe("Head Tags", () => {
       .clear()
       .type("newAttr");
 
+    cy.getBySelector("head-tag-attribute-src")
+      .find("input")
+      .last()
+      .type("https://example.com/test.js");
+
     // Saves Head Tag
     cy.getBySelector("newTagCard").last().find("#SaveItemButton").click();
     cy.contains("New head tag created");
@@ -77,6 +86,38 @@ describe("Head Tags", () => {
       .click();
 
     cy.get("[data-cy=tagCard]").should("not.exist");
+  });
+
+  it("disables create until a script or link draft has its URL", () => {
+    cy.intercept("GET", "**/v1/web/headtags").as("getHeadtags");
+
+    cy.visit(
+      `/content/${Cypress.env("modelZUID")}/${Cypress.env("itemZUID")}/head`
+    );
+
+    cy.wait("@getHeadtags");
+
+    cy.getBySelector("CreateHeadTag").click();
+
+    [
+      { type: "script", attribute: "src" },
+      { type: "link", attribute: "href" },
+    ].forEach(({ type, attribute }) => {
+      selectDraftType(type);
+
+      cy.getBySelector(`head-tag-attribute-${attribute}`).should("exist");
+      cy.getBySelector("newTagCard")
+        .find("#SaveItemButton")
+        .should("be.disabled");
+
+      cy.getBySelector(`head-tag-attribute-${attribute}`)
+        .find("input")
+        .last()
+        .type("https://example.com/asset");
+      cy.getBySelector("newTagCard")
+        .find("#SaveItemButton")
+        .should("be.enabled");
+    });
   });
 
   it("updates an existing head tag", () => {

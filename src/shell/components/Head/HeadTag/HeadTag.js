@@ -32,12 +32,20 @@ import { FieldTypeSort } from "@zesty-io/material";
 
 import { FormControl, FormLabel, Select, MenuItem } from "@mui/material";
 
+// These tags do nothing without their URL, and their other attributes are prefilled
+const REQUIRED_ATTRIBUTE = { script: "src", link: "href" };
+
 export const HeadTag = (props) => {
   const { t } = useTranslation();
   const [saving, setSaving] = useState(false);
 
+  const requiredKey = REQUIRED_ATTRIBUTE[props.tag.type];
   const hasValues = props.tag.attributes.some(
-    (attr) => attr.key !== "custom" && attr.key.trim() && attr.value.trim()
+    (attr) =>
+      attr.key !== "custom" &&
+      (!requiredKey || attr.key.trim() === requiredKey) &&
+      attr.key.trim() &&
+      attr.value.trim()
   );
 
   const onCreate = () => {
@@ -209,6 +217,7 @@ export const HeadTag = (props) => {
           return (
             <Box
               key={index}
+              data-cy={`head-tag-attribute-${attr.key}`}
               sx={{
                 alignItems: "flex-end",
                 display: "flex",
