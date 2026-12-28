@@ -42,4 +42,4 @@ jobs:
       - uses: ./.ai-agents/actions/code-review
         with:
           api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          allowed_bots: "github-actions,zesty-coding-agent" # Sentry fix PRs and the coding agent's PRs
+          allowed_bots: "github-actions" # Sentry fix PRs and the coding agent's PRs
