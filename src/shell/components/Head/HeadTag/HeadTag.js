@@ -32,9 +32,21 @@ import { FieldTypeSort } from "@zesty-io/material";
 
 import { FormControl, FormLabel, Select, MenuItem } from "@mui/material";
 
+// These tags do nothing without their URL, and their other attributes are prefilled
+const REQUIRED_ATTRIBUTE = { script: "src", link: "href" };
+
 export const HeadTag = (props) => {
   const { t } = useTranslation();
   const [saving, setSaving] = useState(false);
+
+  const requiredKey = REQUIRED_ATTRIBUTE[props.tag.type];
+  const hasValues = props.tag.attributes.some(
+    (attr) =>
+      attr.key !== "custom" &&
+      (!requiredKey || attr.key.trim() === requiredKey) &&
+      attr.key.trim() &&
+      attr.value.trim()
+  );
 
   const onCreate = () => {
     setSaving(true);
@@ -113,6 +125,7 @@ export const HeadTag = (props) => {
   let { tag, dispatch } = props;
   return (
     <Card
+      ref={props.cardRef}
       data-cy={tag.hasOwnProperty("createdAt") ? "tagCard" : "newTagCard"}
       sx={{ mr: 2, my: 2 }}
     >
@@ -205,6 +218,7 @@ export const HeadTag = (props) => {
           return (
             <Box
               key={index}
+              data-cy={`head-tag-attribute-${attr.key}`}
               sx={{
                 alignItems: "flex-end",
                 display: "flex",
@@ -286,7 +300,7 @@ export const HeadTag = (props) => {
           color="success"
           variant="contained"
           id="SaveItemButton"
-          disabled={saving}
+          disabled={saving || (!tag.hasOwnProperty("createdAt") && !hasValues)}
           onClick={tag.hasOwnProperty("createdAt") ? onSave : onCreate}
           startIcon={saving ? <CircularProgress size="20px" /> : <SaveIcon />}
         >
