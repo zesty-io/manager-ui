@@ -93,9 +93,10 @@ export default connect((state, props) => {
   }, [rawLegacyHeadTags]);
 
   function handleAdd() {
-    setNewTagZUID(
-      props.dispatch(addHeadTag(props.resourceZUID, props.tags.length))
+    const draftTagZUID = props.dispatch(
+      addHeadTag(props.resourceZUID, props.tags.length)
     );
+    setNewTagZUID(draftTagZUID);
   }
 
   return (
