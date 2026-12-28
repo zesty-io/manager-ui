@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { connect } from "react-redux";
 import { useTranslation } from "react-i18next";
 
@@ -55,10 +55,20 @@ export default connect((state, props) => {
   const { t } = useTranslation();
   const domain = useDomain();
   const { data: rawLegacyHeadTags } = useGetLegacyHeadTagsQuery();
+  const newTagRef = useRef(null);
+  const [newTagZUID, setNewTagZUID] = useState(null);
 
   useEffect(() => {
     props.dispatch(fetchHeadTags());
   }, []);
+
+  useEffect(() => {
+    // The store update can render the card after newTagZUID is set
+    if (!newTagZUID || !newTagRef.current) return;
+
+    newTagRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+    setNewTagZUID(null);
+  }, [newTagZUID, props.tags]);
 
   const legacyHeadTags = useMemo(() => {
     const customRawLegacyHeadTags = rawLegacyHeadTags?.filter(
@@ -83,7 +93,9 @@ export default connect((state, props) => {
   }, [rawLegacyHeadTags]);
 
   function handleAdd() {
-    props.dispatch(addHeadTag(props.resourceZUID, props.tags.length));
+    setNewTagZUID(
+      props.dispatch(addHeadTag(props.resourceZUID, props.tags.length))
+    );
   }
 
   return (
@@ -123,7 +135,12 @@ export default connect((state, props) => {
             .sort((a, b) => (a.sort > b.sort ? 1 : -1))
             .map((tag, index) => {
               return (
-                <HeadTag key={index} tag={tag} dispatch={props.dispatch} />
+                <HeadTag
+                  key={index}
+                  tag={tag}
+                  dispatch={props.dispatch}
+                  cardRef={tag.ZUID === newTagZUID ? newTagRef : undefined}
+                />
               );
             })
         ) : (

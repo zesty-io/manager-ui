@@ -120,6 +120,35 @@ describe("Head Tags", () => {
     });
   });
 
+  it("scrolls to the new draft card", () => {
+    cy.intercept("GET", "**/v1/web/headers", { data: [] }).as("getLegacyTags");
+    cy.intercept("GET", "**/v1/web/headtags", {
+      data: Array.from({ length: 10 }, (_, sort) => ({
+        ZUID: `21-stub-${sort}`,
+        resourceZUID: Cypress.env("itemZUID"),
+        type: "meta",
+        attributes: { name: `tag ${sort}`, content: "content" },
+        sort,
+        createdAt: "2026-01-01T00:00:00Z",
+      })),
+    }).as("getHeadtags");
+
+    cy.visit(
+      `/content/${Cypress.env("modelZUID")}/${Cypress.env("itemZUID")}/head`
+    );
+
+    cy.wait(["@getHeadtags", "@getLegacyTags"]);
+    cy.getBySelector("tagCard").should("have.length", 10);
+
+    cy.getBySelector("CreateHeadTag").click();
+
+    cy.getBySelector("newTagCard").should(($card) => {
+      const { top, bottom } = $card[0].getBoundingClientRect();
+      expect(top).to.be.at.least(0);
+      expect(bottom).to.be.at.most(Cypress.config("viewportHeight"));
+    });
+  });
+
   it("updates an existing head tag", () => {
     cy.intercept("GET", "**/v1/web/headtags").as("getHeadtags");
     cy.intercept("PUT", "**/v1/web/headtags/*").as("updateHeadtag");

@@ -146,10 +146,12 @@ export const fetchHeadTags = () => {
 
 export const addHeadTag = (resourceZUID, sort = 0) => {
   return (dispatch) => {
+    const ZUID = `${sort}:${resourceZUID}`;
+
     dispatch({
       type: "ADD_HEADTAG",
       tag: {
-        ZUID: `${sort}:${resourceZUID}`,
+        ZUID,
         resourceZUID: resourceZUID,
         type: "meta",
         custom: true,
@@ -170,6 +172,8 @@ export const addHeadTag = (resourceZUID, sort = 0) => {
         sort: sort,
       },
     });
+
+    return ZUID;
   };
 };
 

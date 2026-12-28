@@ -125,6 +125,7 @@ export const HeadTag = (props) => {
   let { tag, dispatch } = props;
   return (
     <Card
+      ref={props.cardRef}
       data-cy={tag.hasOwnProperty("createdAt") ? "tagCard" : "newTagCard"}
       sx={{ mr: 2, my: 2 }}
     >
