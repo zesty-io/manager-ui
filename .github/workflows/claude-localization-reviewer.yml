@@ -10,7 +10,7 @@ name: "Claude: Localization Review"
 # localization-specific findings.
 # Posts inline PR comments plus a summary comment; fails on any finding. Each run posts a
 # fresh summary comment (deliberately NOT updated in place) so the PR timeline shows the
-# review history: "FAIL" → fix commits → "PASS" — mirrors claude-auto-reviewer.yml.
+# review history: "FAIL" → fix commits → "PASS", like the code review.
 
 on:
   pull_request:
