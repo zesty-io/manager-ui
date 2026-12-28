@@ -10,7 +10,50 @@ const converter = new showdown.Converter({
 const STRUCTURAL =
   "h1,h2,h3,h4,h5,h6,ul,ol,a,code,pre,em,strong,del,blockquote,table";
 
-export const markdownToHtml = (value: string) => converter.makeHtml(value);
+// Inline code (skipped), or a tag as: slash, name, attributes.
+const CODE_OR_TAG =
+  /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)|<(\/?)([a-z][\w-]*)(\s[^<>]*?)?\/?>/gi;
+const VOID_TAGS = ["br", "hr", "img", "input", "wbr"];
+
+// Prose names tags without closing them ("the <strong> tag"); escape those so
+// they show as text. Tags with attributes or a closing tag are real HTML.
+export const escapeMentionedTags = (value: string) => {
+  if (value.trimStart().startsWith("<")) return value;
+
+  const mentions = new Set<number>();
+  const open: Record<string, { index: number; isBare: boolean }[]> = {};
+
+  for (const match of value.matchAll(CODE_OR_TAG)) {
+    const [, codeTicks, slash, tag, attributes] = match;
+    if (codeTicks) continue;
+
+    const index = match.index ?? 0;
+    const name = tag.toLowerCase();
+    const isBare = !attributes?.trim();
+
+    if (VOID_TAGS.includes(name)) {
+      // Attached to a word (`one<br>two`), it is a real line break.
+      if (isBare && /\s/.test(value[index - 1])) mentions.add(index);
+    } else if (!slash) {
+      (open[name] ??= []).push({ index, isBare });
+    } else if (!open[name]?.pop()) {
+      mentions.add(index);
+    }
+  }
+
+  Object.values(open)
+    .flat()
+    .forEach(({ index, isBare }) => isBare && mentions.add(index));
+
+  return value.replace(CODE_OR_TAG, (match, ...args) =>
+    mentions.has(args[args.length - 2])
+      ? match.replace("<", "&lt;").replace(">", "&gt;")
+      : match
+  );
+};
+
+export const markdownToHtml = (value: string) =>
+  converter.makeHtml(escapeMentionedTags(value));
 
 // Showdown converts any string, so only treat it as Markdown when the output has structure.
 export const isMarkdown = (value: string) => {

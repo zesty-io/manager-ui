@@ -1,5 +1,5 @@
 import { resolveMonacoLang } from "../../../../apps/code-editor/src/store/files";
-import { isMarkdown, isUnknownElement } from "./markdown";
+import { escapeMentionedTags, isMarkdown, isUnknownElement } from "./markdown";
 
 export type Classification =
   | { kind: "html" | "markdown" | "text" }
@@ -38,21 +38,18 @@ const FENCE_ALIASES: Record<string, string> = {
   rss: "xml",
 };
 
-// Known HTML elements only, so prose and placeholders like `<api_key>` stay text.
+// Known HTML elements only, so prose, tags it mentions and placeholders like
+// `<api_key>` stay text.
 const hasHTMLElements = (value: string) => {
-  const doc = new DOMParser().parseFromString(value, "text/html");
+  const doc = new DOMParser().parseFromString(
+    escapeMentionedTags(value),
+    "text/html"
+  );
   return [
     ...doc.body.querySelectorAll("*"),
     ...doc.head.querySelectorAll("*"),
   ].some((element) => !isUnknownElement(element));
 };
-
-// Block syntax HTML never uses: ATX headings, list items, blockquotes.
-const MARKDOWN_BLOCK = /^(#{1,6}[ \t]|[ \t]*([-*+]|\d+\.)[ \t]+\S|>[ \t]?\S)/m;
-
-// Prose-led text with Markdown block syntax; tags inside it are inline HTML.
-const isMarkdownWithTags = (value: string) =>
-  !value.trimStart().startsWith("<") && MARKDOWN_BLOCK.test(value);
 
 const PLAINTEXT = "plaintext";
 const CODE_EDITOR_REF_KEY = "code-editor";
@@ -121,7 +118,8 @@ export const classifyResponse = (
 
   // 2. HTML and Markdown preview wherever they appear.
   if (hasHTMLElements(value)) {
-    return isMarkdownWithTags(value) && isMarkdown(value)
+    // As HTML, a tag named in inline code (`<div>`) would vanish from the text.
+    return !value.trimStart().startsWith("<") && isMarkdown(value)
       ? { kind: "markdown" }
       : { kind: "html" };
   }

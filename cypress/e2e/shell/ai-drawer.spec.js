@@ -549,6 +549,35 @@ describe("AI drawer", () => {
         cy.getBySelector("AIDrawerCopyButton").should("not.exist");
       });
 
+      it("shows a tag named in inline code instead of rendering it", () => {
+        openDrawerWithReply("Wrap the section in a `<div>` tag.");
+
+        cy.getBySelector("AIDrawerFormattedHtml")
+          .should("contain.text", "Wrap the section in a <div> tag.")
+          .find("code")
+          .should("have.text", "<div>");
+      });
+
+      it("shows tags mentioned in prose without backticks as text", () => {
+        const reply = "The <strong> tag adds meaning, the <b> tag does not.";
+        openDrawerWithReply(reply);
+
+        cy.getBySelector("AIDrawerMessage").should("contain.text", reply);
+        cy.getBySelector("AIDrawerFormattedHtml").should("not.exist");
+      });
+
+      it("shows a mentioned tag as text but still renders a closed one", () => {
+        openDrawerWithReply(
+          "The <em> tag is **not** the same as <strong>this</strong>."
+        );
+
+        cy.getBySelector("AIDrawerFormattedHtml").within(() => {
+          cy.root().should("contain.text", "The <em> tag is not the same");
+          cy.get("em").should("not.exist");
+          cy.get("strong").should("have.length", 2);
+        });
+      });
+
       it("sanitizes HTML embedded in Markdown", () => {
         openDrawerWithReply(
           JSON.stringify([

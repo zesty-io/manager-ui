@@ -6,6 +6,7 @@ import { getRefRegistry } from "../../../../engine/refRegistry";
 import { classifyResponse } from "../utils/classifyResponse";
 import { FormattedCode } from "./FormattedCode";
 import {
+  escapeMentionedTags,
   escapeUnknownTags,
   isMarkdown,
   markdownToHtml,
@@ -28,7 +29,7 @@ type FormattedResponseProps = {
 // Null when there is nothing visible left to preview.
 const toPreviewHtml = (value: string, isMarkdownValue: boolean) => {
   const converted = escapeUnknownTags(
-    isMarkdownValue ? markdownToHtml(value) : value
+    isMarkdownValue ? markdownToHtml(value) : escapeMentionedTags(value)
   );
   return hasVisibleContent(sanitizeHtml(converted)) ? converted : null;
 };
